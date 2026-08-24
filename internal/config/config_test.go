@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -110,5 +111,57 @@ func TestSecretRefResolveMissing(t *testing.T) {
 	empty := config.SecretRef("")
 	if _, err := empty.Resolve(); err == nil {
 		t.Fatal("expected error for empty ref")
+	}
+}
+
+func TestValidateAcceptsValidConfig(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, validYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+}
+
+func TestValidateRequiresDownloader(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "downloaders") {
+		t.Fatalf("want downloaders error, got %v", err)
+	}
+}
+
+func TestValidateRejectsUnknownDownloaderType(t *testing.T) {
+	cfg, _ := config.Load(writeFile(t, "downloaders:\n  - type: foobar\n    url: http://x\n"))
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected error for unknown downloader type")
+	}
+}
+
+func TestValidateRejectsBadURL(t *testing.T) {
+	cfg, _ := config.Load(writeFile(t, "downloaders:\n  - type: qbittorrent\n    url: \"::bad::\"\n"))
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected error for bad url")
+	}
+}
+
+func TestValidateSiteTemplatesRequirePlaceholders(t *testing.T) {
+	cfg, _ := config.Load(writeFile(t, `
+downloaders:
+  - type: qbittorrent
+    url: http://127.0.0.1:8080
+sites:
+  - name: bad
+    base_url: https://xxx.org
+    search_path: /torrents.php
+    download_path: /download.php?id={id}
+`))
+	err := cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "{title}") {
+		t.Fatalf("want {title} placeholder error, got %v", err)
 	}
 }
