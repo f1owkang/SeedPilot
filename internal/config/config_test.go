@@ -1,0 +1,114 @@
+package config_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/seedpilot/seedpilot/internal/config"
+)
+
+const validYAML = `
+node:
+  name: my-nas
+  bootstrap:
+    - /dns4/seed1.example.org/tcp/4001/p2p/12D3Koo
+schedule:
+  interval: 30m
+log:
+  level: debug
+downloaders:
+  - type: qbittorrent
+    url: http://127.0.0.1:8080
+    username: admin
+    password_env: QB_PASS
+sites:
+  - name: mysite
+    base_url: https://xxx.org
+    cookie_env: SITE_COOKIE
+    search_path: /torrents.php?search={title}
+    download_path: /download.php?id={id}
+library:
+  watch_dirs:
+    - /downloads/torrents
+`
+
+func writeFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadParsesAllSections(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, validYAML))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Node.Name != "my-nas" {
+		t.Errorf("node.name = %q", cfg.Node.Name)
+	}
+	if got := time.Duration(cfg.Schedule.Interval); got != 30*time.Minute {
+		t.Errorf("schedule.interval = %v", got)
+	}
+	if cfg.Log.Level != "debug" {
+		t.Errorf("log.level = %q", cfg.Log.Level)
+	}
+	if len(cfg.Downloaders) != 1 || cfg.Downloaders[0].Type != "qbittorrent" {
+		t.Fatalf("downloaders = %+v", cfg.Downloaders)
+	}
+	if cfg.Downloaders[0].Password != "QB_PASS" {
+		t.Errorf("password_env = %q", cfg.Downloaders[0].Password)
+	}
+	if len(cfg.Sites) != 1 || cfg.Sites[0].Cookie != "SITE_COOKIE" {
+		t.Fatalf("sites = %+v", cfg.Sites)
+	}
+	if len(cfg.Library.WatchDirs) != 1 {
+		t.Fatalf("watch_dirs = %+v", cfg.Library.WatchDirs)
+	}
+}
+
+func TestLoadAppliesSmartDefaults(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "downloaders:\n  - type: qbittorrent\n    url: http://127.0.0.1:8080\n"))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got := time.Duration(cfg.Schedule.Interval); got != 6*time.Hour {
+		t.Errorf("default interval = %v, want 6h", got)
+	}
+	if cfg.Log.Level != "info" {
+		t.Errorf("default level = %q", cfg.Log.Level)
+	}
+	if cfg.Node.Name == "" {
+		t.Error("node.name default (hostname) not applied")
+	}
+}
+
+func TestLoadMissingFile(t *testing.T) {
+	if _, err := config.Load(filepath.Join(t.TempDir(), "nope.yaml")); err == nil {
+		t.Fatal("expected error for missing file")
+	}
+}
+
+func TestSecretRefResolve(t *testing.T) {
+	t.Setenv("TEST_SECRET", "s3cret")
+	ref := config.SecretRef("TEST_SECRET")
+	got, err := ref.Resolve()
+	if err != nil || got != "s3cret" {
+		t.Fatalf("resolve = %q, %v", got, err)
+	}
+}
+
+func TestSecretRefResolveMissing(t *testing.T) {
+	ref := config.SecretRef("DEFINITELY_UNSET_ENV_12345")
+	if _, err := ref.Resolve(); err == nil {
+		t.Fatal("expected error for unset env")
+	}
+	empty := config.SecretRef("")
+	if _, err := empty.Resolve(); err == nil {
+		t.Fatal("expected error for empty ref")
+	}
+}
