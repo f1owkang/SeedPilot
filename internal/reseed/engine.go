@@ -101,10 +101,6 @@ func (e *Engine) processOne(ctx context.Context, path string, have map[string]bo
 		return nil
 	}
 	have[strings.ToLower(hashHex)] = true
-	if unsafeName(tor.Name) {
-		return &Result{Path: path, InfoHash: hashHex, Name: tor.Name, Size: tor.TotalSize,
-			Status: "failed", Message: "unsafe torrent name"}
-	}
 	savePath := ""
 	if e.dataRoot != "" {
 		savePath = filepath.Join(e.dataRoot, tor.Name)
@@ -116,16 +112,6 @@ func (e *Engine) processOne(ctx context.Context, path string, have map[string]bo
 	}
 	return &Result{Path: path, InfoHash: hashHex, Name: tor.Name, Size: tor.TotalSize, SavePath: savePath,
 		Status: status, Message: joinNonEmpty(note, messageFrom(perr))}
-}
-
-func unsafeName(name string) bool {
-	if name == "" || strings.ContainsAny(name, `/\`) {
-		return true
-	}
-	if filepath.IsAbs(name) || strings.Contains(name, "..") {
-		return true
-	}
-	return false
 }
 
 func failResult(path, msg string) *Result {

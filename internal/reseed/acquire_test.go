@@ -110,6 +110,18 @@ func TestFetchNoCandidateAnySite(t *testing.T) {
 	}
 }
 
+func TestPrepareAndPushRejectsUnsafeNames(t *testing.T) {
+	raw := buildRawTorrent("benign", 64)
+	stub := &stubClient{}
+	status, note, err := reseed.PrepareAndPush(context.Background(), stub, raw, "../evil", "", discardLogger())
+	if err == nil || status != "skipped" || !bytes.Contains([]byte(err.Error()), []byte("unsafe torrent name")) {
+		t.Fatalf("status=%s note=%q err=%v", status, note, err)
+	}
+	if len(stub.added) != 0 {
+		t.Fatal("must not push")
+	}
+}
+
 func TestPrepareAndPushPaths(t *testing.T) {
 	raw := buildRawTorrent("Push.Me", 64)
 	dataRoot := t.TempDir()

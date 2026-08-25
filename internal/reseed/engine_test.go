@@ -235,7 +235,7 @@ func TestEngineRejectsUnsafeNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 1 || results[0].Status != "failed" || !strings.Contains(results[0].Message, "unsafe torrent name") {
+	if len(results) != 1 || results[0].Status != "skipped" || !strings.Contains(results[0].Message, "unsafe torrent name") {
 		t.Fatalf("results = %+v", results)
 	}
 }

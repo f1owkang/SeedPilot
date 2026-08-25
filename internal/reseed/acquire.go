@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/seedpilot/seedpilot/internal/downloader"
 	net "github.com/seedpilot/seedpilot/internal/net"
@@ -78,7 +79,20 @@ func bytesEqual(a, b []byte) bool {
 	return true
 }
 
+func unsafeName(name string) bool {
+	if name == "" || strings.ContainsAny(name, `/\`) {
+		return true
+	}
+	if filepath.IsAbs(name) || strings.Contains(name, "..") {
+		return true
+	}
+	return false
+}
+
 func PrepareAndPush(ctx context.Context, dl downloader.Client, raw []byte, name, dataRoot string, logger *slog.Logger) (string, string, error) {
+	if unsafeName(name) {
+		return "skipped", "", fmt.Errorf("unsafe torrent name: %q", name)
+	}
 	savePath := ""
 	if dataRoot != "" {
 		savePath = filepath.Join(dataRoot, name)
