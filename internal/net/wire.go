@@ -93,6 +93,37 @@ func DecodeQueryResponse(src []byte) (*QueryResponse, error) {
 	return resp, nil
 }
 
+type PointList struct{ Points []Point }
+
+func (p *PointList) Encode() []byte {
+	buf := appendU32LE(nil, uint32(len(p.Points)))
+	for _, pt := range p.Points {
+		buf = append(buf, pt...)
+	}
+	return buf
+}
+
+func DecodePointList(src []byte) (*PointList, error) {
+	n, off, err := readU32(src, 0)
+	if err != nil {
+		return nil, err
+	}
+	if n > maxElements {
+		return nil, fmt.Errorf("too many points: %d", n)
+	}
+	out := &PointList{Points: make([]Point, 0, n)}
+	for i := uint32(0); i < n; i++ {
+		if off+pointLen > len(src) {
+			return nil, errors.New("truncated point")
+		}
+		p := make(Point, pointLen)
+		copy(p, src[off:off+pointLen])
+		out.Points = append(out.Points, p)
+		off += pointLen
+	}
+	return out, nil
+}
+
 func readU32(src []byte, off int) (uint32, int, error) {
 	if off+4 > len(src) {
 		return 0, off, errors.New("truncated u32")

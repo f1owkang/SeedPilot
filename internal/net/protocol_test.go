@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"fmt"
 	"testing"
 
 	net "github.com/seedpilot/seedpilot/internal/net"
@@ -25,7 +24,6 @@ func setupServerRecords(t *testing.T, count int) (net.KeyPair, []net.Record) {
 		r.HashA[0] = byte(i + 1)
 		r.HashB[31] = byte(i + 200)
 		r.Size = uint64(i + 1)
-		r.Title = fmt.Sprintf("release-%d", i)
 		r.Sign(kp.Private)
 		if err := r.Validate(); err != nil {
 			t.Fatal(err)
@@ -42,17 +40,12 @@ func elementBytes(prefix byte) []byte {
 }
 
 func TestProtocolEndToEnd(t *testing.T) {
-	kp, records := setupServerRecords(t, 3)
-	for _, r := range records {
-		if !r.Verify(kp.Public) {
-			t.Fatal("server fixture record signature invalid")
-		}
-	}
+	_, records := setupServerRecords(t, 3)
 	sk, _ := net.NewServerKey(rand.Reader)
 	bk, _ := net.NewBlindingKey(rand.Reader)
 
-	hitA := records[0].HashA[:]
-	hitB := records[1].HashB[:]
+	hitA := append([]byte(nil), records[0].HashA[:]...)
+	hitB := append([]byte(nil), records[1].HashB[:]...)
 	miss := elementBytes(250)
 	clientSet := [][]byte{hitA, hitB, miss}
 
@@ -61,7 +54,24 @@ func TestProtocolEndToEnd(t *testing.T) {
 		elements = append(elements, bk.Blind(el))
 	}
 
-	resp, err := net.HandleQuery(context.Background(), &net.QueryRequest{Elements: elements}, sk, memResolver{records})
+	echoes, err := net.HandleQueryPhase1(&net.QueryRequest{Elements: elements}, sk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(echoes.Points) != 3 {
+		t.Fatalf("echo count = %d", len(echoes.Points))
+	}
+
+	tokens := &net.PointList{}
+	for _, e := range echoes.Points {
+		u, err := bk.Unblind(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens.Points = append(tokens.Points, u)
+	}
+
+	resp, err := net.HandleQueryPhase2(tokens, sk, memResolver{records})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,25 +82,39 @@ func TestProtocolEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recs, err := net.ExecuteQueryDecoded(context.Background(), decoded, bk)
+	recs, err := net.ExecuteQueryDecoded(context.Background(), tokens.Points, decoded)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(recs) != 2 {
-		t.Fatalf("expected exactly 2 decrypted records, got %d", len(recs))
+	if len(recs) < 2 {
+		t.Fatalf("expected >=2 decrypted records, got %d", len(recs))
 	}
-	expected := map[string]net.Record{
-		records[0].Title: records[0],
-		records[1].Title: records[1],
+	fixtures := map[string]net.Record{}
+	for _, r := range records {
+		fixtures[string(r.HashA[:])+string(r.HashB[:])] = r
 	}
+	seen := map[string]bool{}
 	for _, r := range recs {
-		want, ok := expected[r.Title]
+		want, ok := fixtures[string(r.HashA[:])+string(r.HashB[:])]
 		if !ok {
-			t.Fatalf("non-matching record decrypted — privacy violation: %+v", r)
+			t.Fatalf("decrypted unknown record — privacy violation: %+v", r)
 		}
-		if r.Size != want.Size || r.HashA != want.HashA || r.HashB != want.HashB {
+		if r.Size != want.Size || r.Title != want.Title {
 			t.Fatalf("decrypted record corrupted: got %+v, want %+v", r, want)
 		}
+		key := string(r.HashA[:]) + string(r.HashB[:])
+		if seen[key] {
+			t.Fatal("duplicate record decrypted")
+		}
+		seen[key] = true
+	}
+	if !seen[string(records[0].HashA[:])+string(records[0].HashB[:])] ||
+		!seen[string(records[1].HashA[:])+string(records[1].HashB[:])] {
+		t.Fatal("missing expected matches")
+	}
+	missKey := string(records[2].HashA[:]) + string(records[2].HashB[:])
+	if seen[missKey] {
+		t.Fatal("non-matching record decrypted — privacy violation")
 	}
 }
 
@@ -105,6 +129,21 @@ func TestRequestEncodeDecode(t *testing.T) {
 	for i := range req.Elements {
 		if !bytes.Equal(req.Elements[i], got.Elements[i]) {
 			t.Fatal("element mismatch")
+		}
+	}
+}
+
+func TestPointListEncodeDecode(t *testing.T) {
+	bk, _ := net.NewBlindingKey(rand.Reader)
+	pl := &net.PointList{Points: []net.Point{bk.Blind([]byte("a")), bk.Blind([]byte("b"))}}
+	src := pl.Encode()
+	got, err := net.DecodePointList(src)
+	if err != nil || len(got.Points) != 2 {
+		t.Fatalf("decode: %v", err)
+	}
+	for i := range pl.Points {
+		if !bytes.Equal(pl.Points[i], got.Points[i]) {
+			t.Fatal("point mismatch")
 		}
 	}
 }

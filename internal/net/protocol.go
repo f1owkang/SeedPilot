@@ -9,47 +9,66 @@ type RecordResolver interface {
 	AllRecords(ctx context.Context) ([]Record, error)
 }
 
-func HandleQuery(ctx context.Context, req *QueryRequest, sk *ServerKey, resolver RecordResolver) (*QueryResponse, error) {
-	records, err := resolver.AllRecords(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("resolve records: %w", err)
-	}
-	blobs := make([][]byte, 0, 2*len(records))
-	for _, r := range records {
-		ta := sk.Token(r.HashA[:])
-		if blob, err := Seal(DeriveKEK(ta), EncodeCanonical(r)); err == nil {
-			blobs = append(blobs, blob)
-		}
-		tb := sk.Token(r.HashB[:])
-		if blob, err := Seal(DeriveKEK(tb), EncodeCanonical(r)); err == nil {
-			blobs = append(blobs, blob)
-		}
-	}
-	groups := make([]MatchedGroup, 0, len(req.Elements))
+func HandleQueryPhase1(req *QueryRequest, sk *ServerKey) (*PointList, error) {
+	out := &PointList{Points: make([]Point, 0, len(req.Elements))}
 	for i, el := range req.Elements {
 		e, err := sk.Apply(el)
 		if err != nil {
 			return nil, fmt.Errorf("apply element %d: %w", i, err)
 		}
-		groups = append(groups, MatchedGroup{Echo: e, Payload: blobs})
+		out.Points = append(out.Points, e)
+	}
+	return out, nil
+}
+
+func HandleQueryPhase2(tokens *PointList, sk *ServerKey, resolver RecordResolver) (*QueryResponse, error) {
+	records, err := resolver.AllRecords(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("resolve records: %w", err)
+	}
+	tokenIndex := make(map[string]int, len(tokens.Points))
+	for j, t := range tokens.Points {
+		tokenIndex[string(t)] = j
+	}
+	groups := make(map[int]*MatchedGroup)
+	addSealed := func(token Point, r Record) {
+		idx, ok := tokenIndex[string(token)]
+		if !ok {
+			return
+		}
+		g, ok := groups[idx]
+		if !ok {
+			g = &MatchedGroup{Echo: tokens.Points[idx]}
+			groups[idx] = g
+		}
+		if blob, err := Seal(DeriveKEK(token), EncodeCanonical(r)); err == nil {
+			g.Payload = append(g.Payload, blob)
+		}
+	}
+	for _, r := range records {
+		addSealed(sk.Token(r.HashA[:]), r)
+		addSealed(sk.Token(r.HashB[:]), r)
 	}
 	resp := &QueryResponse{}
 	for _, g := range groups {
 		if len(g.Payload) > 0 {
-			resp.Groups = append(resp.Groups, g)
+			resp.Groups = append(resp.Groups, *g)
 		}
 	}
 	return resp, nil
 }
 
-func ExecuteQueryDecoded(ctx context.Context, resp *QueryResponse, bk *BlindingKey) ([]Record, error) {
+func ExecuteQueryDecoded(ctx context.Context, tokens []Point, resp *QueryResponse) ([]Record, error) {
+	kekByToken := make(map[string][]byte, len(tokens))
+	for _, t := range tokens {
+		kekByToken[string(t)] = DeriveKEK(t)
+	}
 	var out []Record
 	for _, g := range resp.Groups {
-		kekPoint, err := bk.Unblind(g.Echo)
-		if err != nil {
+		kek, ok := kekByToken[string(g.Echo)]
+		if !ok {
 			continue
 		}
-		kek := DeriveKEK(kekPoint)
 		for _, blob := range g.Payload {
 			plain, err := Open(kek, blob)
 			if err != nil {
