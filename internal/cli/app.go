@@ -33,6 +33,10 @@ func (a *App) Close() error {
 	return a.store.Close()
 }
 
+func (a *App) Cfg() *config.Config  { return a.cfg }
+func (a *App) Store() *store.Store  { return a.store }
+func (a *App) Logger() *slog.Logger { return a.logger }
+
 func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 	a.logger.Info("pipeline start", "mode", "once", "no_network", noNetwork)
 	selfCheck := store.ReseedResult{

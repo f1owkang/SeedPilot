@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 func (c *Config) Validate() error {
@@ -20,6 +21,9 @@ func (c *Config) Validate() error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("downloaders[%d].url %q: invalid http(s) url", i, d.URL)
 		}
+	}
+	if c.Schedule.Interval <= 0 {
+		return fmt.Errorf("schedule.interval %s: must be positive", time.Duration(c.Schedule.Interval))
 	}
 	for i, s := range c.Sites {
 		bu, err := url.Parse(s.BaseURL)

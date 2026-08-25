@@ -73,6 +73,7 @@ func TestConfigValidateFailureExitsWithError(t *testing.T) {
 }
 
 func TestRunPipelineStubWritesSummary(t *testing.T) {
+	t.Setenv("SEEDPILOT_DB", filepath.Join(t.TempDir(), "sp.db"))
 	dir := t.TempDir()
 	var out bytes.Buffer
 	root := cli.NewRootCmd()
@@ -88,6 +89,7 @@ func TestRunPipelineStubWritesSummary(t *testing.T) {
 }
 
 func TestServeStubRunsOnceAndExits(t *testing.T) {
+	t.Setenv("SEEDPILOT_DB", filepath.Join(t.TempDir(), "sp.db"))
 	dir := t.TempDir()
 	var out bytes.Buffer
 	root := cli.NewRootCmd()

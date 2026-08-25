@@ -166,8 +166,20 @@ sites:
 	}
 }
 
+func TestValidateRejectsNonPositiveInterval(t *testing.T) {
+	cfg := &config.Config{
+		Schedule:    config.ScheduleConfig{Interval: config.Duration(-5 * time.Hour)},
+		Downloaders: []config.DownloaderConfig{{Type: "qbittorrent", URL: "http://127.0.0.1:8080"}},
+	}
+	err := cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "schedule.interval") {
+		t.Fatalf("want schedule.interval error, got %v", err)
+	}
+}
+
 func TestValidateRejectsEmptyLogLevel(t *testing.T) {
 	cfg := &config.Config{
+		Schedule:    config.ScheduleConfig{Interval: config.Duration(time.Hour)},
 		Downloaders: []config.DownloaderConfig{{Type: "qbittorrent", URL: "http://127.0.0.1:8080"}},
 	}
 	err := cfg.Validate()
