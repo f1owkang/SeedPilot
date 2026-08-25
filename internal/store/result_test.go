@@ -48,6 +48,30 @@ func TestUpsertAndListRoundtrip(t *testing.T) {
 	}
 }
 
+func TestUpsertUpdatesStatusOnConflict(t *testing.T) {
+	s, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	first := store.ReseedResult{InfoHash: "dddddddddddddddddddddddddddddddd", Source: store.SourceLocal, MatchedHash: "", Status: store.StatusFailed, Message: "add: boom"}
+	if err := s.UpsertResult(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	second := store.ReseedResult{InfoHash: "dddddddddddddddddddddddddddddddd", Source: store.SourceLocal, MatchedHash: "", Status: store.StatusPushed, Message: "ok"}
+	if err := s.UpsertResult(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListResults(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Status != store.StatusPushed || got[0].Message != "ok" {
+		t.Fatalf("rows = %+v", got)
+	}
+}
+
 func TestCountByStatus(t *testing.T) {
 	s, _ := store.Open(":memory:")
 	defer s.Close()

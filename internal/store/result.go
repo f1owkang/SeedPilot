@@ -29,7 +29,8 @@ type ReseedResult struct {
 func (s *Store) UpsertResult(ctx context.Context, r ReseedResult) error {
 	const q = `INSERT INTO reseed_results (info_hash, source, matched_hash, title, size_bytes, status, message)
 	           VALUES (?, ?, ?, ?, ?, ?, ?)
-	           ON CONFLICT(info_hash, matched_hash) DO NOTHING`
+	           ON CONFLICT(info_hash, matched_hash) DO UPDATE SET
+	           status = excluded.status, message = excluded.message`
 	_, err := s.db.ExecContext(ctx, q, r.InfoHash, r.Source, r.MatchedHash, r.Title, r.SizeBytes, r.Status, r.Message)
 	return err
 }
