@@ -140,6 +140,28 @@ func TestRunSummarizesCountsAcrossDownloaders(t *testing.T) {
 	}
 }
 
+func TestRunNoNetworkSkipsIdentityCreation(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "c.yaml")
+	identity := filepath.Join(dir, "id.key")
+	content := "network:\n  enabled: true\nnode:\n  identity_file: " + filepath.ToSlash(identity) +
+		"\ndownloaders:\n  - type: qbittorrent\n    url: " + deadDownloaderServer(t) + "\n"
+	if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SEEDPILOT_DB", filepath.Join(dir, "sp.db"))
+	var out bytes.Buffer
+	root := cli.NewRootCmd()
+	root.SetOut(&out)
+	root.SetArgs([]string{"--config", cfgPath, "run", "--no-network"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(identity); !os.IsNotExist(err) {
+		t.Fatalf("identity should not exist for --no-network, got %v", err)
+	}
+}
+
 func TestServeRunsPipelineOnce(t *testing.T) {
 	t.Setenv("SEEDPILOT_DB", filepath.Join(t.TempDir(), "sp.db"))
 	dir := t.TempDir()

@@ -57,7 +57,7 @@ func NewRootCmd() *cobra.Command {
 		Use:   "run",
 		Short: "one-shot reseed pass",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			app, cleanup, err := buildApp(cfgPath, cmd.OutOrStdout())
+			app, cleanup, err := buildApp(cfgPath, noNetwork, cmd.OutOrStdout())
 			if err != nil {
 				return err
 			}
@@ -72,7 +72,7 @@ func NewRootCmd() *cobra.Command {
 		Use:   "serve",
 		Short: "run as resident daemon (scheduler ships in plan 5)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			app, cleanup, err := buildApp(cfgPath, cmd.OutOrStdout())
+			app, cleanup, err := buildApp(cfgPath, false, cmd.OutOrStdout())
 			if err != nil {
 				return err
 			}
@@ -85,7 +85,7 @@ func NewRootCmd() *cobra.Command {
 	return root
 }
 
-func buildApp(cfgPath string, out io.Writer) (*App, func(), error) {
+func buildApp(cfgPath string, noNetwork bool, out io.Writer) (*App, func(), error) {
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("load config: %w", err)
@@ -99,7 +99,7 @@ func buildApp(cfgPath string, out io.Writer) (*App, func(), error) {
 	}
 	app.out = out
 	cleanup := func() { _ = app.Close() }
-	if cfg.Network.Enabled {
+	if !noNetwork && cfg.Network.Enabled {
 		node, provider, nerr := buildNetwork(context.Background(), cfg, app.Logger(), app.Store())
 		if nerr != nil {
 			_ = app.Close()
