@@ -40,7 +40,7 @@ func elementBytes(prefix byte) []byte {
 }
 
 func TestProtocolEndToEnd(t *testing.T) {
-	_, records := setupServerRecords(t, 3)
+	kp, records := setupServerRecords(t, 3)
 	sk, _ := net.NewServerKey(rand.Reader)
 	bk, _ := net.NewBlindingKey(rand.Reader)
 
@@ -101,6 +101,9 @@ func TestProtocolEndToEnd(t *testing.T) {
 		}
 		if r.Size != want.Size || r.Title != want.Title {
 			t.Fatalf("decrypted record corrupted: got %+v, want %+v", r, want)
+		}
+		if !r.Verify(kp.Public) {
+			t.Fatal("decrypted record failed signature verification")
 		}
 		key := string(r.HashA[:]) + string(r.HashB[:])
 		if seen[key] {

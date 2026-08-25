@@ -41,7 +41,7 @@ func HandleQueryPhase2(tokens *PointList, sk *ServerKey, resolver RecordResolver
 			g = &MatchedGroup{Echo: tokens.Points[idx]}
 			groups[idx] = g
 		}
-		if blob, err := Seal(DeriveKEK(token), EncodeCanonical(r)); err == nil {
+		if blob, err := Seal(DeriveKEK(token), r.Marshal()); err == nil {
 			g.Payload = append(g.Payload, blob)
 		}
 	}
@@ -74,7 +74,7 @@ func ExecuteQueryDecoded(ctx context.Context, tokens []Point, resp *QueryRespons
 			if err != nil {
 				continue
 			}
-			r, err := DecodeCanonical(plain)
+			r, err := UnmarshalRecord(plain)
 			if err != nil {
 				continue
 			}
@@ -85,6 +85,23 @@ func ExecuteQueryDecoded(ctx context.Context, tokens []Point, resp *QueryRespons
 }
 
 func EncodeCanonical(r Record) []byte { return r.Canonical() }
+
+func (r Record) Marshal() []byte {
+	return append(r.Canonical(), r.Sig[:]...)
+}
+
+func UnmarshalRecord(src []byte) (Record, error) {
+	if len(src) < 64 {
+		return Record{}, fmt.Errorf("marshal form too short")
+	}
+	split := len(src) - 64
+	r, err := DecodeCanonical(src[:split])
+	if err != nil {
+		return r, err
+	}
+	copy(r.Sig[:], src[split:])
+	return r, nil
+}
 
 func DecodeCanonical(src []byte) (Record, error) {
 	var r Record
