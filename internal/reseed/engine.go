@@ -109,13 +109,13 @@ func (e *Engine) processOne(ctx context.Context, path string, have map[string]bo
 	if e.dataRoot != "" {
 		savePath = filepath.Join(e.dataRoot, tor.Name)
 	}
-	status, perr := PrepareAndPush(ctx, e.dl, raw, tor.Name, e.dataRoot, e.logger)
-	resultStatus := normalizePushStatus(status, perr)
-	if resultStatus == "pushed" {
+	status, note, perr := PrepareAndPush(ctx, e.dl, raw, tor.Name, e.dataRoot, e.logger)
+	status = normalizePushStatus(status, perr)
+	if status == "pushed" {
 		e.logger.Info("backfilled", "path", path, "hash", hashHex, "save_path", savePath)
 	}
 	return &Result{Path: path, InfoHash: hashHex, Name: tor.Name, Size: tor.TotalSize, SavePath: savePath,
-		Status: resultStatus, Message: messageFrom(perr)}
+		Status: status, Message: joinNonEmpty(note, messageFrom(perr))}
 }
 
 func unsafeName(name string) bool {

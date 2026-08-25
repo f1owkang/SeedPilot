@@ -117,23 +117,23 @@ func TestPrepareAndPushPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub := &stubClient{}
-	status, err := reseed.PrepareAndPush(context.Background(), stub, raw, "Push.Me", dataRoot, discardLogger())
-	if err != nil || (status != "pushed" && status != "pushed-unverified") {
-		t.Fatalf("status=%s err=%v", status, err)
+	status, note, err := reseed.PrepareAndPush(context.Background(), stub, raw, "Push.Me", dataRoot, discardLogger())
+	if err != nil || status != "pushed-unverified" || note != "state probe: unknown" {
+		t.Fatalf("status=%s note=%q err=%v", status, note, err)
 	}
 	if len(stub.added) != 1 {
 		t.Fatalf("added=%d", len(stub.added))
 	}
 
 	missingRoot := t.TempDir()
-	status, err = reseed.PrepareAndPush(context.Background(), stub, raw, "Push.Me", missingRoot, discardLogger())
-	if err == nil || status != "skipped" || !bytes.Contains([]byte(err.Error()), []byte("data directory missing")) {
-		t.Fatalf("missing-data path: status=%s err=%v", status, err)
+	status, note, err = reseed.PrepareAndPush(context.Background(), stub, raw, "Push.Me", missingRoot, discardLogger())
+	if err == nil || status != "skipped" || note != "" || !bytes.Contains([]byte(err.Error()), []byte("data directory missing")) {
+		t.Fatalf("missing-data path: status=%s note=%q err=%v", status, note, err)
 	}
 
 	failStub := &stubClient{addErr: errors.New("refused")}
-	status, err = reseed.PrepareAndPush(context.Background(), failStub, raw, "Push.Me", "", discardLogger())
-	if err == nil || status != "failed" {
-		t.Fatalf("fail path: status=%s err=%v", status, err)
+	status, note, err = reseed.PrepareAndPush(context.Background(), failStub, raw, "Push.Me", "", discardLogger())
+	if err == nil || status != "failed" || note != "" {
+		t.Fatalf("fail path: status=%s note=%q err=%v", status, note, err)
 	}
 }

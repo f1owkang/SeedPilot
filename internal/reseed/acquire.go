@@ -78,27 +78,32 @@ func bytesEqual(a, b []byte) bool {
 	return true
 }
 
-func PrepareAndPush(ctx context.Context, dl downloader.Client, raw []byte, name, dataRoot string, logger *slog.Logger) (string, error) {
+func PrepareAndPush(ctx context.Context, dl downloader.Client, raw []byte, name, dataRoot string, logger *slog.Logger) (string, string, error) {
 	savePath := ""
 	if dataRoot != "" {
 		savePath = filepath.Join(dataRoot, name)
 		if info, err := os.Stat(savePath); err != nil || !info.IsDir() {
-			return "skipped", fmt.Errorf("data directory missing: %s", savePath)
+			return "skipped", "", fmt.Errorf("data directory missing: %s", savePath)
 		}
 	}
 	if err := dl.AddTorrent(ctx, raw, savePath); err != nil {
-		return "failed", err
+		return "failed", "", err
 	}
 	tor, perr := torrentfile.Parse(raw)
 	if perr != nil {
-		return "pushed-unverified", nil
+		return "pushed-unverified", "state probe skipped: torrent unparsable", nil
 	}
 	state, serr := dl.TorrentState(ctx, hex.EncodeToString(tor.InfoHash[:]))
-	if serr != nil || state == downloader.StateUnknown {
+	if serr != nil {
 		logger.Warn("post-push state probe inconclusive", "err", serr)
-		return "pushed-unverified", nil
+		return "pushed-unverified", fmt.Sprintf("state probe failed: %v", serr), nil
 	}
-	return "pushed", nil
+	if state == downloader.StateUnknown {
+		note := "state probe: unknown"
+		logger.Warn("post-push state probe inconclusive", "err", note)
+		return "pushed-unverified", note, nil
+	}
+	return "pushed", "", nil
 }
 
 func normalizePushStatus(status string, err error) string {
@@ -119,4 +124,15 @@ func messageFrom(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+func joinNonEmpty(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	default:
+		return a + "; " + b
+	}
 }
