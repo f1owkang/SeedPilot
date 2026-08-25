@@ -2,14 +2,22 @@ package cli_test
 
 import (
 	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/seedpilot/seedpilot/internal/cli"
+	"github.com/seedpilot/seedpilot/internal/config"
+	"github.com/seedpilot/seedpilot/internal/net"
+	"github.com/seedpilot/seedpilot/internal/store"
 )
 
 func TestVersionCommandPrintsVersion(t *testing.T) {
@@ -49,7 +57,8 @@ func deadDownloaderServer(t *testing.T) string {
 
 func writeTempConfig(t *testing.T, dir string) string {
 	t.Helper()
-	content := "node:\n  name: cli-test\nschedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: " + deadDownloaderServer(t) + "\n"
+	content := "node:\n  name: cli-test\n  identity_file: " + filepath.ToSlash(filepath.Join(dir, "test.key")) +
+		"\nschedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: " + deadDownloaderServer(t) + "\n"
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
@@ -97,6 +106,9 @@ func TestRunReportsPipelineSummary(t *testing.T) {
 	if !strings.Contains(s, "downloaders=1") || !strings.Contains(s, "pushed=0") {
 		t.Fatalf("summary incomplete: %q", s)
 	}
+	if !strings.Contains(s, "net_new=0") || !strings.Contains(s, "net_total=0") {
+		t.Fatalf("summary missing network counters: %q", s)
+	}
 }
 
 func TestRunSummarizesCountsAcrossDownloaders(t *testing.T) {
@@ -104,7 +116,9 @@ func TestRunSummarizesCountsAcrossDownloaders(t *testing.T) {
 	dir := t.TempDir()
 	urlA := deadDownloaderServer(t)
 	urlB := deadDownloaderServer(t)
-	content := "schedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: " + urlA + "\n  - type: transmission\n    url: " + urlB + "\n"
+	content := "node:\n  identity_file: " + filepath.ToSlash(filepath.Join(dir, "test.key")) +
+		"\nschedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: " + urlA +
+		"\n  - type: transmission\n    url: " + urlB + "\n"
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
@@ -119,6 +133,9 @@ func TestRunSummarizesCountsAcrossDownloaders(t *testing.T) {
 	s := out.String()
 	if !strings.Contains(s, "downloaders=2") || !strings.Contains(s, "failed=2") {
 		t.Fatalf("summary incomplete: %q", s)
+	}
+	if !strings.Contains(s, "net_new=0") || !strings.Contains(s, "net_total=0") {
+		t.Fatalf("summary missing network counters: %q", s)
 	}
 }
 
@@ -135,5 +152,142 @@ func TestServeRunsPipelineOnce(t *testing.T) {
 	s := out.String()
 	if !strings.Contains(s, "downloaders=1") || !strings.Contains(s, "pushed=0") {
 		t.Fatalf("serve did not run pipeline: %q", s)
+	}
+	if !strings.Contains(s, "net_new=0") || !strings.Contains(s, "net_total=0") {
+		t.Fatalf("summary missing network counters: %q", s)
+	}
+}
+
+type fakeMatcher struct {
+	calls int
+	recs  []net.Record
+	err   error
+}
+
+func (f *fakeMatcher) Name() string { return "fake" }
+
+func (f *fakeMatcher) Match(ctx context.Context, hashes [][32]byte) ([]net.Record, error) {
+	f.calls++
+	return f.recs, f.err
+}
+
+func liveDownloaderServer(t *testing.T, hashHex string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/auth/login":
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test-sid"})
+			_, _ = w.Write([]byte("Ok."))
+		case "/api/v2/torrents/info":
+			fmt.Fprintf(w, `[{"hash":%q,"name":"ubuntu-24.04","size":1234,"state":"uploading"}]`, hashHex)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func newTestApp(t *testing.T, cfg *config.Config, m cli.Matcher) (*cli.App, *bytes.Buffer) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "sp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	out := &bytes.Buffer{}
+	app := cli.NewAppWithComponents(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), st, m, out)
+	return app, out
+}
+
+func TestRunNetworkPhaseIntegration(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Schedule.Interval = config.Duration(time.Hour)
+	cfg.Log.Level = "error"
+	cfg.Downloaders = []config.DownloaderConfig{{Type: "qbittorrent", URL: liveDownloaderServer(t, strings.Repeat("ab", 32))}}
+	fake := &fakeMatcher{}
+	app, out := newTestApp(t, cfg, fake)
+	ctx := context.Background()
+	if err := app.RunOnce(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls != 1 {
+		t.Fatalf("matcher calls = %d, want 1 (hashes must be collected from live downloader)", fake.calls)
+	}
+	if err := app.RunOnce(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls != 1 {
+		t.Fatalf("--no-network must skip matcher, calls = %d, want 1", fake.calls)
+	}
+	if !strings.Contains(out.String(), "net_new=0") {
+		t.Fatalf("summary missing net_new=0: %q", out.String())
+	}
+}
+
+func TestRunSkipsMatcherWhenNoHashesCollected(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Schedule.Interval = config.Duration(time.Hour)
+	cfg.Log.Level = "error"
+	cfg.Downloaders = []config.DownloaderConfig{{Type: "qbittorrent", URL: deadDownloaderServer(t)}}
+	fake := &fakeMatcher{}
+	app, out := newTestApp(t, cfg, fake)
+	if err := app.RunOnce(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls != 0 {
+		t.Fatalf("matcher must not run without local hashes, calls = %d", fake.calls)
+	}
+	if !strings.Contains(out.String(), "net_new=0 net_total=0") {
+		t.Fatalf("unexpected summary: %q", out.String())
+	}
+}
+
+func TestRunUpsertsMatchedRecordsAndCountsNetNew(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Schedule.Interval = config.Duration(time.Hour)
+	cfg.Log.Level = "error"
+	cfg.Downloaders = []config.DownloaderConfig{{Type: "qbittorrent", URL: liveDownloaderServer(t, strings.Repeat("ab", 32))}}
+	var hashA, hashB [32]byte
+	copy(hashA[:], bytes.Repeat([]byte{0xab}, 32))
+	copy(hashB[:], bytes.Repeat([]byte{0xcd}, 32))
+	fake := &fakeMatcher{recs: []net.Record{{HashA: hashA, HashB: hashB, Size: 5, Title: "matched-title"}}}
+	app, out := newTestApp(t, cfg, fake)
+	ctx := context.Background()
+	if err := app.RunOnce(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	total, err := app.Store().CountMappings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("mapping count = %d, want 1", total)
+	}
+	first := out.String()
+	if !strings.Contains(first, "net_new=1 net_total=1") {
+		t.Fatalf("first run summary = %q", first)
+	}
+	if err := app.RunOnce(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	second := out.String()
+	if !strings.Contains(second[len(first):], "net_new=0 net_total=1") {
+		t.Fatalf("second run summary = %q", second)
+	}
+}
+
+func TestRunMatcherErrorIsWarnOnly(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Schedule.Interval = config.Duration(time.Hour)
+	cfg.Log.Level = "error"
+	cfg.Downloaders = []config.DownloaderConfig{{Type: "qbittorrent", URL: liveDownloaderServer(t, strings.Repeat("ab", 32))}}
+	fake := &fakeMatcher{err: fmt.Errorf("psi exploded")}
+	app, out := newTestApp(t, cfg, fake)
+	if err := app.RunOnce(context.Background(), false); err != nil {
+		t.Fatalf("matcher failure must not abort pipeline: %v", err)
+	}
+	if !strings.Contains(out.String(), "net_new=0 net_total=0") {
+		t.Fatalf("unexpected summary: %q", out.String())
 	}
 }

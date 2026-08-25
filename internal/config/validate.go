@@ -42,5 +42,8 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("log.level %q: want debug|info|warn|error", c.Log.Level)
 	}
+	if c.Network.Enabled && c.Network.MaxQueryPeers < 1 {
+		return fmt.Errorf("network.max_query_peers %d: must be >= 1 when network enabled", c.Network.MaxQueryPeers)
+	}
 	return nil
 }

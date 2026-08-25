@@ -88,6 +88,58 @@ func TestLoadAppliesSmartDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadNetworkDefaults(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "downloaders:\n  - type: qbittorrent\n    url: http://127.0.0.1:8080\n"))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !cfg.Network.Enabled {
+		t.Error("network.enabled default = false, want true")
+	}
+	if cfg.Network.MaxQueryPeers != 3 {
+		t.Errorf("network.max_query_peers = %d, want 3", cfg.Network.MaxQueryPeers)
+	}
+	if cfg.Node.IdentityFile != "seedpilot.key" {
+		t.Errorf("node.identity_file = %q, want seedpilot.key", cfg.Node.IdentityFile)
+	}
+}
+
+func TestLoadExplicitNetworkSettingsSurvive(t *testing.T) {
+	content := `
+node:
+  name: net-node
+  identity_file: /tmp/custom.key
+downloaders:
+  - type: qbittorrent
+    url: http://127.0.0.1:8080
+network:
+  enabled: false
+  max_query_peers: 5
+  listen_addrs:
+    - /ip4/127.0.0.1/tcp/4001
+  trusted_keys_path: /tmp/keys.txt
+`
+	cfg, err := config.Load(writeFile(t, content))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Network.Enabled {
+		t.Error("explicit network.enabled=false was clobbered by defaults")
+	}
+	if cfg.Network.MaxQueryPeers != 5 {
+		t.Errorf("network.max_query_peers = %d, want 5", cfg.Network.MaxQueryPeers)
+	}
+	if len(cfg.Network.ListenAddrs) != 1 || cfg.Network.ListenAddrs[0] != "/ip4/127.0.0.1/tcp/4001" {
+		t.Errorf("network.listen_addrs = %+v", cfg.Network.ListenAddrs)
+	}
+	if cfg.Network.TrustedKeysPath != "/tmp/keys.txt" {
+		t.Errorf("network.trusted_keys_path = %q", cfg.Network.TrustedKeysPath)
+	}
+	if cfg.Node.IdentityFile != "/tmp/custom.key" {
+		t.Errorf("node.identity_file = %q, want /tmp/custom.key", cfg.Node.IdentityFile)
+	}
+}
+
 func TestLoadMissingFile(t *testing.T) {
 	if _, err := config.Load(filepath.Join(t.TempDir(), "nope.yaml")); err == nil {
 		t.Fatal("expected error for missing file")
@@ -185,5 +237,18 @@ func TestValidateRejectsEmptyLogLevel(t *testing.T) {
 	err := cfg.Validate()
 	if err == nil || !strings.Contains(err.Error(), "log.level") {
 		t.Fatalf("want log.level error, got %v", err)
+	}
+}
+
+func TestValidateRejectsNonPositiveMaxQueryPeers(t *testing.T) {
+	cfg := &config.Config{
+		Schedule:    config.ScheduleConfig{Interval: config.Duration(time.Hour)},
+		Log:         config.LogConfig{Level: "info"},
+		Downloaders: []config.DownloaderConfig{{Type: "qbittorrent", URL: "http://127.0.0.1:8080"}},
+		Network:     config.NetworkConfig{Enabled: true, MaxQueryPeers: 0},
+	}
+	err := cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "max_query_peers") {
+		t.Fatalf("want network.max_query_peers error, got %v", err)
 	}
 }

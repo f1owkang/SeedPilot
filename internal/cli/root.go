@@ -2,12 +2,23 @@ package cli
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log/slog"
+	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/seedpilot/seedpilot/internal/config"
+	"github.com/seedpilot/seedpilot/internal/net"
+	"github.com/seedpilot/seedpilot/internal/store"
 	"github.com/seedpilot/seedpilot/internal/version"
 )
 
@@ -87,7 +98,125 @@ func buildApp(cfgPath string, out io.Writer) (*App, func(), error) {
 		return nil, nil, err
 	}
 	app.out = out
-	return app, func() { _ = app.Close() }, nil
+	cleanup := func() { _ = app.Close() }
+	if cfg.Network.Enabled {
+		node, provider, nerr := buildNetwork(context.Background(), cfg, app.Logger(), app.Store())
+		if nerr != nil {
+			_ = app.Close()
+			return nil, nil, nerr
+		}
+		app.SetMatcher(provider)
+		prev := cleanup
+		cleanup = func() { prev(); _ = node.Close() }
+	}
+	return app, cleanup, nil
+}
+
+func buildNetwork(ctx context.Context, cfg *config.Config, logger *slog.Logger, st *store.Store) (*net.Node, *net.Provider, error) {
+	priv, err := net.LoadOrCreateIdentity(cfg.Node.IdentityFile)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load identity: %w", err)
+	}
+	sk, err := net.NewServerKey(rand.Reader)
+	if err != nil {
+		return nil, nil, fmt.Errorf("psi server key: %w", err)
+	}
+	resolver := newMappingResolver(st, logger)
+	node, err := net.NewNode(ctx, net.NodeConfig{
+		ListenAddrs:   cfg.Network.ListenAddrs,
+		Bootstrap:     cfg.Node.Bootstrap,
+		Topic:         "seedpilot/records/v1",
+		MaxQueryPeers: cfg.Network.MaxQueryPeers,
+	}, priv, sk, resolver, logger)
+	if err != nil {
+		return nil, nil, fmt.Errorf("start network node: %w", err)
+	}
+	provider := net.NewProvider(node, sk, resolver, loadTrustedKeys(cfg.Network.TrustedKeysPath, logger), cfg.Network.MaxQueryPeers, logger)
+	return node, provider, nil
+}
+
+const resolverLimit = 100000
+
+type mappingResolver struct {
+	st     *store.Store
+	logger *slog.Logger
+}
+
+func newMappingResolver(st *store.Store, logger *slog.Logger) mappingResolver {
+	return mappingResolver{st: st, logger: logger}
+}
+
+func (m mappingResolver) AllRecords(ctx context.Context) ([]net.Record, error) {
+	rows, err := m.st.ListMappings(ctx, resolverLimit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]net.Record, 0, len(rows))
+	for _, row := range rows {
+		r, perr := recordFromMapping(row)
+		if perr != nil {
+			m.logger.Warn("skip undecodable mapping row", "err", perr)
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func recordFromMapping(m store.MappingRecord) (net.Record, error) {
+	hashA, err := decodeHash32(m.HashA)
+	if err != nil {
+		return net.Record{}, err
+	}
+	hashB, err := decodeHash32(m.HashB)
+	if err != nil {
+		return net.Record{}, err
+	}
+	r := net.Record{HashA: hashA, HashB: hashB, Size: uint64(m.SizeBytes), Title: m.Title}
+	if len(m.Sig) == len(r.Sig) {
+		copy(r.Sig[:], m.Sig)
+	}
+	return r, nil
+}
+
+func decodeHash32(s string) ([32]byte, error) {
+	var out [32]byte
+	raw, err := hex.DecodeString(s)
+	if err != nil {
+		return out, fmt.Errorf("decode hash %q: %w", s, err)
+	}
+	if len(raw) != len(out) {
+		return out, fmt.Errorf("hash %q: want 32 bytes, got %d", s, len(raw))
+	}
+	copy(out[:], raw)
+	return out, nil
+}
+
+func loadTrustedKeys(path string, logger *slog.Logger) []ed25519.PublicKey {
+	if path == "" {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			logger.Warn("read trusted keys failed", "path", path, "err", err)
+		}
+		return nil
+	}
+	var keys []ed25519.PublicKey
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		raw, derr := base64.StdEncoding.DecodeString(line)
+		if derr != nil || len(raw) != ed25519.PublicKeySize {
+			logger.Warn("skip invalid trusted key line")
+			continue
+		}
+		keys = append(keys, ed25519.PublicKey(raw))
+	}
+	return keys
 }
 
 func newVersionCmd() *cobra.Command {

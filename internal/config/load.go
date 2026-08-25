@@ -18,7 +18,6 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(raw, cfg); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
-	applyDefaults(cfg)
 	return cfg, nil
 }
 
@@ -30,10 +29,17 @@ func applyDefaults(c *Config) {
 			c.Node.Name = "seedpilot"
 		}
 	}
+	if c.Node.IdentityFile == "" {
+		c.Node.IdentityFile = "seedpilot.key"
+	}
 	if c.Schedule.Interval == 0 {
 		c.Schedule.Interval = Duration(6 * time.Hour)
 	}
 	if c.Log.Level == "" {
 		c.Log.Level = "info"
+	}
+	c.Network.Enabled = true
+	if c.Network.MaxQueryPeers == 0 {
+		c.Network.MaxQueryPeers = 3
 	}
 }

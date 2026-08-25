@@ -2,24 +2,33 @@ package cli
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/seedpilot/seedpilot/internal/config"
 	"github.com/seedpilot/seedpilot/internal/downloader"
 	"github.com/seedpilot/seedpilot/internal/logging"
+	"github.com/seedpilot/seedpilot/internal/net"
 	"github.com/seedpilot/seedpilot/internal/reseed"
 	"github.com/seedpilot/seedpilot/internal/store"
 )
 
+type Matcher interface {
+	Name() string
+	Match(ctx context.Context, hashes [][32]byte) ([]net.Record, error)
+}
+
 type App struct {
-	cfg    *config.Config
-	logger *slog.Logger
-	store  *store.Store
-	out    io.Writer
+	cfg     *config.Config
+	logger  *slog.Logger
+	store   *store.Store
+	matcher Matcher
+	out     io.Writer
 }
 
 func NewApp(cfg *config.Config) (*App, error) {
@@ -28,8 +37,14 @@ func NewApp(cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{cfg: cfg, logger: logger, store: st, out: os.Stdout}, nil
+	return NewAppWithComponents(cfg, logger, st, nil, os.Stdout), nil
 }
+
+func NewAppWithComponents(cfg *config.Config, logger *slog.Logger, st *store.Store, m Matcher, out io.Writer) *App {
+	return &App{cfg: cfg, logger: logger, store: st, matcher: m, out: out}
+}
+
+func (a *App) SetMatcher(m Matcher) { a.matcher = m }
 
 func (a *App) Close() error {
 	return a.store.Close()
@@ -42,6 +57,8 @@ func (a *App) Logger() *slog.Logger { return a.logger }
 func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 	a.logger.Info("pipeline start", "mode", "once", "no_network", noNetwork)
 	counts := map[string]int{}
+	hashSeen := map[[32]byte]bool{}
+	var allHashes [][32]byte
 	for i, dc := range a.cfg.Downloaders {
 		client, err := downloader.New(dc)
 		if err != nil {
@@ -50,6 +67,23 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 			a.record(ctx, store.ReseedResult{Source: store.SourceLocal, Status: store.StatusFailed,
 				Message: fmt.Sprintf("downloader[%d] %s: %v", i, dc.URL, err)})
 			continue
+		}
+		torrents, herr := client.ListTorrents(ctx)
+		if herr != nil {
+			a.logger.Warn("collect hashes failed", "index", i, "url", dc.URL, "err", herr)
+		} else {
+			for _, tor := range torrents {
+				raw, derr := hex.DecodeString(strings.ToLower(strings.TrimSpace(tor.InfoHash)))
+				if derr != nil || len(raw) != 32 {
+					continue
+				}
+				var h [32]byte
+				copy(h[:], raw)
+				if !hashSeen[h] {
+					hashSeen[h] = true
+					allHashes = append(allHashes, h)
+				}
+			}
 		}
 		engine := reseed.New(client, a.cfg.Library.WatchDirs, a.cfg.Library.DataRoot, a.logger)
 		results, err := engine.Run(ctx)
@@ -66,10 +100,50 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 				Title: r.Name, SizeBytes: r.Size, Status: r.Status, Message: r.Message})
 		}
 	}
-	fmt.Fprintf(a.out, "run summary: downloaders=%d sites=%d pushed=%d failed=%d skipped=%d\n",
-		len(a.cfg.Downloaders), len(a.cfg.Sites), counts["pushed"], counts["failed"], counts["skipped"])
+	netNew := a.runNetworkPhase(ctx, noNetwork, allHashes)
+	netTotal := 0
+	if n, err := a.store.CountMappings(ctx); err != nil {
+		a.logger.Warn("count mappings failed", "err", err)
+	} else {
+		netTotal = n
+	}
+	fmt.Fprintf(a.out, "run summary: downloaders=%d sites=%d pushed=%d failed=%d skipped=%d net_new=%d net_total=%d\n",
+		len(a.cfg.Downloaders), len(a.cfg.Sites), counts["pushed"], counts["failed"], counts["skipped"], netNew, netTotal)
 	a.logger.Info("pipeline done")
 	return nil
+}
+
+func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][32]byte) int {
+	netNew := 0
+	if noNetwork || a.matcher == nil || len(allHashes) == 0 {
+		return 0
+	}
+	recs, err := a.matcher.Match(ctx, allHashes)
+	if err != nil {
+		a.logger.Warn("network match failed", "err", err)
+		return 0
+	}
+	for _, r := range recs {
+		isNew, uerr := a.store.UpsertMapping(ctx, toMapping(r))
+		if uerr != nil {
+			a.logger.Warn("upsert mapping failed", "err", uerr)
+			continue
+		}
+		if isNew {
+			netNew++
+		}
+	}
+	return netNew
+}
+
+func toMapping(r net.Record) store.MappingRecord {
+	return store.MappingRecord{
+		HashA:     hex.EncodeToString(r.HashA[:]),
+		HashB:     hex.EncodeToString(r.HashB[:]),
+		SizeBytes: int64(r.Size),
+		Title:     r.Title,
+		Sig:       r.Sig[:],
+	}
 }
 
 func (a *App) record(ctx context.Context, r store.ReseedResult) {

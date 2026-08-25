@@ -7,11 +7,20 @@ type Config struct {
 	Downloaders []DownloaderConfig `yaml:"downloaders"`
 	Sites       []SiteConfig       `yaml:"sites"`
 	Library     LibraryConfig      `yaml:"library"`
+	Network     NetworkConfig      `yaml:"network"`
 }
 
 type NodeConfig struct {
-	Name      string   `yaml:"name"`
-	Bootstrap []string `yaml:"bootstrap"`
+	Name         string   `yaml:"name"`
+	Bootstrap    []string `yaml:"bootstrap"`
+	IdentityFile string   `yaml:"identity_file"`
+}
+
+type NetworkConfig struct {
+	Enabled         bool     `yaml:"enabled"`
+	MaxQueryPeers   int      `yaml:"max_query_peers"`
+	ListenAddrs     []string `yaml:"listen_addrs"`
+	TrustedKeysPath string   `yaml:"trusted_keys_path"`
 }
 
 type ScheduleConfig struct {
