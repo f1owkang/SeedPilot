@@ -68,6 +68,42 @@ func TestTwoNodesPSIQueryOverTCP(t *testing.T) {
 	}
 }
 
+func TestGossipPropagatesRecordBetweenNodes(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+
+	sk, _ := net.NewServerKey(rand.Reader)
+	kp := mustKeyPair(t)
+	r := sampleRecord()
+	r.Sign(kp.Private)
+
+	a := startNode(t, ctx, sk, memResolver{records: nil})
+	b := startNode(t, ctx, sk, memResolver{records: nil})
+	if err := b.Connect(ctx, a.AddrStrings()); err != nil {
+		t.Fatal(err)
+	}
+
+	received := make(chan net.Record, 8)
+	b.StartGossip(ctx, func(_ context.Context, rec net.Record) {
+		select {
+		case received <- rec:
+		default:
+		}
+	})
+	time.Sleep(500 * time.Millisecond)
+	if err := a.PublishRecord(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-received:
+		if got.HashA != r.HashA || got.Title != r.Title {
+			t.Fatalf("record mismatch: %+v", got)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("gossip delivery timeout")
+	}
+}
+
 func TestLoadOrCreateIdentityStable(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/id.key"

@@ -11,6 +11,8 @@ import (
 	"os"
 
 	"github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p-kad-dht"
+	"github.com/libp2p/go-libp2p-pubsub"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -47,11 +49,13 @@ type NodeConfig struct {
 }
 
 type Node struct {
-	host     host.Host
-	sk       *ServerKey
-	resolver RecordResolver
-	logger   *slog.Logger
-	topic    string
+	host        host.Host
+	sk          *ServerKey
+	resolver    RecordResolver
+	logger      *slog.Logger
+	topic       string
+	topicHandle *pubsub.Topic
+	kadDHT      *dht.IpfsDHT
 }
 
 func NewNode(ctx context.Context, cfg NodeConfig, priv crypto.PrivKey, sk *ServerKey, resolver RecordResolver, logger *slog.Logger) (*Node, error) {
@@ -68,6 +72,44 @@ func NewNode(ctx context.Context, cfg NodeConfig, priv crypto.PrivKey, sk *Serve
 		return nil, fmt.Errorf("start libp2p host: %w", err)
 	}
 	n := &Node{host: h, sk: sk, resolver: resolver, logger: logger, topic: cfg.Topic}
+
+	ps, err := pubsub.NewGossipSub(ctx, h)
+	if err != nil {
+		logger.Warn("gossipsub init failed", "err", err)
+	} else if cfg.Topic != "" {
+		topic, joinErr := ps.Join(cfg.Topic)
+		if joinErr != nil {
+			logger.Warn("join topic failed", "err", joinErr)
+		} else {
+			n.topicHandle = topic
+		}
+	}
+
+	if len(cfg.Bootstrap) > 0 {
+		var infos []peer.AddrInfo
+		for _, s := range cfg.Bootstrap {
+			ai, perr := peer.AddrInfoFromString(s)
+			if perr != nil {
+				logger.Warn("bad bootstrap addr", "addr", s, "err", perr)
+				continue
+			}
+			infos = append(infos, *ai)
+		}
+		if len(infos) > 0 {
+			kd, derr := dht.New(h,
+				dht.Mode(dht.ModeServer),
+				dht.BootstrapPeers(infos...),
+				dht.ProtocolPrefix("/seedpilot"))
+			if derr != nil {
+				logger.Warn("dht init failed", "err", derr)
+			} else if berr := kd.Bootstrap(ctx); berr != nil {
+				logger.Warn("dht bootstrap failed", "err", berr)
+			} else {
+				n.kadDHT = kd
+			}
+		}
+		n.Connect(ctx, cfg.Bootstrap)
+	}
 
 	h.SetStreamHandler(ProtocolID, func(s network.Stream) {
 		defer s.Close()
@@ -214,4 +256,9 @@ func (n *Node) QueryPeer(ctx context.Context, p peer.ID, rawElements [][]byte) (
 	return resp, tokens.Points, nil
 }
 
-func (n *Node) Close() error { return n.host.Close() }
+func (n *Node) Close() error {
+	if n.kadDHT != nil {
+		_ = n.kadDHT.Close()
+	}
+	return n.host.Close()
+}
