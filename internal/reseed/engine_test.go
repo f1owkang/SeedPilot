@@ -223,6 +223,23 @@ func TestEngineDedupesIdenticalInfoHashWithinRun(t *testing.T) {
 	}
 }
 
+func TestEngineRejectsUnsafeNames(t *testing.T) {
+	dir := t.TempDir()
+	info := "d6:lengthi1e4:name7:../../xe"
+	raw := "d8:announce3:foo4:info" + info + "e"
+	path := filepath.Join(dir, "evil.torrent")
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	results, err := newEngine(t, &stubClient{}, []string{dir}, t.TempDir()).Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" || !strings.Contains(results[0].Message, "unsafe torrent name") {
+		t.Fatalf("results = %+v", results)
+	}
+}
+
 func TestEngineEndToEndWithFakeQbit(t *testing.T) {
 	var added [][]byte
 	mux := http.NewServeMux()
