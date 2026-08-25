@@ -110,7 +110,7 @@ func (q *qbittorrent) ListTorrents(ctx context.Context) ([]Torrent, error) {
 		req.Header.Set("Referer", q.base)
 		return req, nil
 	}, func(resp *http.Response) error {
-		return json.NewDecoder(resp.Body).Decode(&list)
+		return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&list)
 	})
 	if err != nil {
 		return nil, err
@@ -168,7 +168,7 @@ func (q *qbittorrent) TorrentState(ctx context.Context, infoHash string) (State,
 		}
 		return req, nil
 	}, func(resp *http.Response) error {
-		return json.NewDecoder(resp.Body).Decode(&list)
+		return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&list)
 	})
 	if err != nil {
 		return StateUnknown, err

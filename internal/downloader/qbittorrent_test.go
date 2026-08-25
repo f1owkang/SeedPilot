@@ -163,3 +163,26 @@ func TestQBReLoginOn403(t *testing.T) {
 		t.Fatalf("expected >=2 logins, got %d", loginCalls.Load())
 	}
 }
+
+func TestQBListTorrentsRejectsOversizedResponse(t *testing.T) {
+	items := make([]map[string]any, 110000)
+	for i := range items {
+		items[i] = map[string]any{"hash": "aaa", "name": "n", "size": 1, "state": "uploading"}
+	}
+	big, _ := json.Marshal(items)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v2/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "SID", Value: "s"})
+		_, _ = w.Write([]byte("Ok."))
+	})
+	mux.HandleFunc("/api/v2/torrents/info", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(big)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c := qbClient(t, srv.URL)
+	if _, err := c.ListTorrents(context.Background()); err == nil {
+		t.Fatal("expected error for oversized response")
+	}
+}
