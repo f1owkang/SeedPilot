@@ -39,4 +39,5 @@ type SiteConfig struct {
 
 type LibraryConfig struct {
 	WatchDirs []string `yaml:"watch_dirs"`
+	DataRoot  string   `yaml:"data_root"`
 }
