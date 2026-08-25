@@ -1,0 +1,97 @@
+package sitesearch_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/seedpilot/seedpilot/internal/config"
+	"github.com/seedpilot/seedpilot/internal/sitesearch"
+)
+
+const fixtureHTML = `
+<table>
+<tr><td><a href="details.php?id=101" title="Ubuntu"><b>Ubuntu.24.04.ISO</b></a></td><td>1.46GB</td><td>33</td></tr>
+<tr><td>noise row without link</td></tr>
+<tr><td><a href="details.php?id=102">Some.Release.2026.1080p-GROUP</a></td><td class="rowfollow">768.5MB</td></tr>
+<tr><td><a href="details.php?id=103">Partial.Row.No.Size</a></td></tr>
+</table>`
+
+func newTestSite(t *testing.T, html string, torrentBody string) (config.SiteConfig, *httptest.Server) {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/torrents.php", func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.RawQuery, "search=") {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if c := r.Header.Get("Cookie"); c != "uid=1; pass=abc" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(html))
+	})
+	mux.HandleFunc("/download.php", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("id") != "101" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(torrentBody))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	cfg := config.SiteConfig{
+		Name:         "testsite",
+		BaseURL:      srv.URL,
+		Cookie:       "TEST_SITE_COOKIE",
+		SearchPath:   "/torrents.php?search={title}&incldead=0",
+		DownloadPath: "/download.php?id={id}",
+	}
+	return cfg, srv
+}
+
+func TestSearcherParsesRows(t *testing.T) {
+	t.Setenv("TEST_SITE_COOKIE", "uid=1; pass=abc")
+	cfg, _ := newTestSite(t, fixtureHTML, "")
+	s, err := sitesearch.NewSearcher(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Search(context.Background(), "ubuntu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("results = %+v", got)
+	}
+	if got[0].ID != "101" || got[0].Title != "Ubuntu.24.04.ISO" || got[0].Size != 1460000000 {
+		t.Fatalf("r0 = %+v", got[0])
+	}
+	if got[1].ID != "102" || got[1].Title != "Some.Release.2026.1080p-GROUP" || got[1].Size != 768500000 {
+		t.Fatalf("r1 = %+v", got[1])
+	}
+}
+
+func TestSearcherDownload(t *testing.T) {
+	t.Setenv("TEST_SITE_COOKIE", "uid=1; pass=abc")
+	raw := "TORRENT-BYTES"
+	cfg, _ := newTestSite(t, fixtureHTML, raw)
+	s, _ := sitesearch.NewSearcher(cfg, nil)
+	got, err := s.Download(context.Background(), "101")
+	if err != nil || string(got) != raw {
+		t.Fatalf("got=%q err=%v", got, err)
+	}
+	if _, err := s.Download(context.Background(), "999"); err == nil {
+		t.Fatal("expected error for missing id")
+	}
+}
+
+func TestSearcherBadCookieEnv(t *testing.T) {
+	cfg, _ := newTestSite(t, "", "")
+	cfg.Cookie = "DEFINITELY_UNSET_ENV_XYZZY"
+	if _, err := sitesearch.NewSearcher(cfg, nil); err == nil {
+		t.Fatal("expected resolve error")
+	}
+}
