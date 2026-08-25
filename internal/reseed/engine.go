@@ -108,18 +108,14 @@ func (e *Engine) processOne(ctx context.Context, path string, have map[string]bo
 	savePath := ""
 	if e.dataRoot != "" {
 		savePath = filepath.Join(e.dataRoot, tor.Name)
-		if info, statErr := os.Stat(savePath); statErr != nil || !info.IsDir() {
-			return &Result{Path: path, InfoHash: hashHex, Name: tor.Name, Size: tor.TotalSize, SavePath: savePath,
-				Status: "skipped", Message: "data directory missing"}
-		}
 	}
-	if err := e.dl.AddTorrent(ctx, raw, savePath); err != nil {
-		return &Result{Path: path, InfoHash: hashHex, Name: tor.Name, Size: tor.TotalSize, SavePath: savePath,
-			Status: "failed", Message: fmt.Sprintf("add: %v", err)}
+	status, perr := PrepareAndPush(ctx, e.dl, raw, tor.Name, e.dataRoot, e.logger)
+	resultStatus := normalizePushStatus(status, perr)
+	if resultStatus == "pushed" {
+		e.logger.Info("backfilled", "path", path, "hash", hashHex, "save_path", savePath)
 	}
-	e.logger.Info("backfilled", "path", path, "hash", hashHex, "save_path", savePath)
 	return &Result{Path: path, InfoHash: hashHex, Name: tor.Name, Size: tor.TotalSize, SavePath: savePath,
-		Status: "pushed"}
+		Status: resultStatus, Message: messageFrom(perr)}
 }
 
 func unsafeName(name string) bool {
