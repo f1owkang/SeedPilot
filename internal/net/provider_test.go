@@ -78,6 +78,29 @@ func TestProviderNoPeersReturnsNil(t *testing.T) {
 	}
 }
 
+func TestProviderMatchEmptyHashesReturnsNil(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	kp, records := setupServerRecords(t, 1)
+	sk, err := net.NewServerKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := startNode(t, ctx, sk, memResolver{records})
+	client := startNode(t, ctx, sk, memResolver{nil})
+	if err := client.Connect(ctx, server.AddrStrings()); err != nil {
+		t.Fatal(err)
+	}
+	p := net.NewProvider(client, sk, memResolver{nil}, []ed25519.PublicKey{kp.Public}, 3, quietLogger())
+	got, err := p.Match(ctx, nil)
+	if err != nil {
+		t.Fatalf("empty set must not error: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("empty set must return zero records, got %+v", got)
+	}
+}
+
 func TestProviderName(t *testing.T) {
 	p := net.NewProvider(nil, nil, nil, nil, 0, quietLogger())
 	if p.Name() != "psi" {
