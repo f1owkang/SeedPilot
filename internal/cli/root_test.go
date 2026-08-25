@@ -11,14 +11,19 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/seedpilot/seedpilot/internal/cli"
 	"github.com/seedpilot/seedpilot/internal/config"
 	"github.com/seedpilot/seedpilot/internal/net"
+	"github.com/seedpilot/seedpilot/internal/reseed"
+	"github.com/seedpilot/seedpilot/internal/sitesearch"
 	"github.com/seedpilot/seedpilot/internal/store"
+	"github.com/seedpilot/seedpilot/internal/torrentfile"
 )
 
 func TestVersionCommandPrintsVersion(t *testing.T) {
@@ -378,5 +383,156 @@ func TestRunMatcherErrorIsWarnOnly(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "net_new=0 net_total=0") {
 		t.Fatalf("unexpected summary: %q", out.String())
+	}
+}
+
+func buildRawTorrentForCLI(name string, length int64) []byte {
+	info := "d6:lengthi" + strconv.FormatInt(length, 10) + "e4:name" + strconv.Itoa(len(name)) + ":" + name + "e"
+	return []byte("d8:announce3:foo4:info" + info + "e")
+}
+
+func cliRecordFrom(raw []byte) net.Record {
+	tor, err := torrentfile.Parse(raw)
+	if err != nil {
+		panic(err)
+	}
+	return net.Record{
+		HashA: append([]byte(nil), tor.InfoHash[:]...),
+		HashB: []byte("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+		Size:  uint64(tor.TotalSize),
+		Title: tor.Name,
+	}
+}
+
+func quietCLILogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+func fakeNexusSite(t *testing.T, raw []byte, title string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tor":
+			fmt.Fprintf(w, "<table><tr><td><a href=\"details.php?id=9\" title=\"row\">%s</a></td><td align=\"center\">777B</td></tr></table>", title)
+		case "/dl":
+			_, _ = w.Write(raw)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+type fakeQBit struct {
+	srv  *httptest.Server
+	mu   sync.Mutex
+	adds [][]byte
+}
+
+func workingFakeQbit(t *testing.T) *fakeQBit {
+	t.Helper()
+	f := &fakeQBit{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v2/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "SID", Value: "e2e-sid"})
+		_, _ = w.Write([]byte("Ok."))
+	})
+	mux.HandleFunc("/api/v2/torrents/info", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("[]"))
+	})
+	mux.HandleFunc("/api/v2/torrents/add", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseMultipartForm(1 << 20)
+		file, _, err := r.FormFile("torrents")
+		if err == nil {
+			data, rerr := io.ReadAll(file)
+			_ = file.Close()
+			if rerr == nil {
+				f.mu.Lock()
+				f.adds = append(f.adds, data)
+				f.mu.Unlock()
+			}
+		}
+		_, _ = w.Write([]byte("Ok."))
+	})
+	f.srv = httptest.NewServer(mux)
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeQBit) addedTorrents() [][]byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([][]byte(nil), f.adds...)
+}
+
+const e2eCookieEnv = "SEEDPILOT_E2E_SITE_COOKIE"
+
+func minimalEnabledConfig(qbURL, siteURL string) *config.Config {
+	cfg := &config.Config{}
+	cfg.Schedule.Interval = config.Duration(time.Hour)
+	cfg.Log.Level = "error"
+	cfg.Network.Enabled = true
+	cfg.Downloaders = []config.DownloaderConfig{{Type: "qbittorrent", URL: qbURL}}
+	cfg.Sites = []config.SiteConfig{{
+		Name:         "e2e-site",
+		BaseURL:      siteURL,
+		Cookie:       config.SecretRef(e2eCookieEnv),
+		SearchPath:   "/tor?s={title}",
+		DownloadPath: "/dl?id={id}",
+	}}
+	return cfg
+}
+
+func cliSitesFromConfigs(t *testing.T, cfg *config.Config) []sitesearch.Searcher {
+	t.Helper()
+	t.Setenv(e2eCookieEnv, "uid=1; pass=e2e")
+	sites := make([]sitesearch.Searcher, 0, len(cfg.Sites))
+	for _, sc := range cfg.Sites {
+		s, err := sitesearch.NewSearcher(sc, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sites = append(sites, s)
+	}
+	return sites
+}
+
+func TestRunEndToEndAcquiresMatchedRecord(t *testing.T) {
+	raw := buildRawTorrentForCLI("E2E.Acquired", 777)
+	rec := cliRecordFrom(raw)
+
+	qb := workingFakeQbit(t)
+	siteURL := fakeNexusSite(t, raw, rec.Title)
+	cfg := minimalEnabledConfig(qb.srv.URL, siteURL)
+	st, err := store.Open(filepath.Join(t.TempDir(), "sp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	fake := &fakeMatcher{recs: []net.Record{rec}}
+	out := &bytes.Buffer{}
+	app := cli.NewAppWithComponents(cfg, quietCLILogger(), st, fake, out)
+	app.SetAcquirer(reseed.NewAcquirer(cliSitesFromConfigs(t, cfg), quietCLILogger()))
+
+	if err := app.RunOnce(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	if !strings.Contains(s, "acquired=1") {
+		t.Fatalf("summary = %q", s)
+	}
+	if fake.calls != 1 {
+		t.Fatalf("matcher must be called once, calls = %d", fake.calls)
+	}
+	found := false
+	for _, got := range qb.addedTorrents() {
+		if bytes.Equal(got, raw) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("fake qB did not receive torrent bytes, adds = %d", len(qb.addedTorrents()))
 	}
 }

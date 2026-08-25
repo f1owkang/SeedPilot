@@ -18,6 +18,8 @@ import (
 
 	"github.com/seedpilot/seedpilot/internal/config"
 	"github.com/seedpilot/seedpilot/internal/net"
+	"github.com/seedpilot/seedpilot/internal/reseed"
+	"github.com/seedpilot/seedpilot/internal/sitesearch"
 	"github.com/seedpilot/seedpilot/internal/store"
 	"github.com/seedpilot/seedpilot/internal/version"
 )
@@ -98,6 +100,7 @@ func buildApp(cfgPath string, noNetwork bool, out io.Writer) (*App, func(), erro
 		return nil, nil, err
 	}
 	app.out = out
+	app.SetAcquirer(buildAcquirer(cfg, app.Logger()))
 	cleanup := func() { _ = app.Close() }
 	if !noNetwork && cfg.Network.Enabled {
 		node, provider, nerr := buildNetwork(context.Background(), cfg, app.Logger(), app.Store())
@@ -110,6 +113,25 @@ func buildApp(cfgPath string, noNetwork bool, out io.Writer) (*App, func(), erro
 		cleanup = func() { prev(); _ = node.Close() }
 	}
 	return app, cleanup, nil
+}
+
+func buildAcquirer(cfg *config.Config, logger *slog.Logger) *reseed.Acquirer {
+	if len(cfg.Sites) == 0 {
+		return nil
+	}
+	sites := make([]sitesearch.Searcher, 0, len(cfg.Sites))
+	for _, sc := range cfg.Sites {
+		s, err := sitesearch.NewSearcher(sc, nil)
+		if err != nil {
+			logger.Warn("skip site searcher", "site", sc.Name, "err", err)
+			continue
+		}
+		sites = append(sites, s)
+	}
+	if len(sites) == 0 {
+		return nil
+	}
+	return reseed.NewAcquirer(sites, logger)
 }
 
 func buildNetwork(ctx context.Context, cfg *config.Config, logger *slog.Logger, st *store.Store) (*net.Node, *net.Provider, error) {

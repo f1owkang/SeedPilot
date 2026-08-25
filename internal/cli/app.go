@@ -24,11 +24,12 @@ type Matcher interface {
 }
 
 type App struct {
-	cfg     *config.Config
-	logger  *slog.Logger
-	store   *store.Store
-	matcher Matcher
-	out     io.Writer
+	cfg      *config.Config
+	logger   *slog.Logger
+	store    *store.Store
+	matcher  Matcher
+	acquirer *reseed.Acquirer
+	out      io.Writer
 }
 
 func NewApp(cfg *config.Config) (*App, error) {
@@ -46,6 +47,8 @@ func NewAppWithComponents(cfg *config.Config, logger *slog.Logger, st *store.Sto
 
 func (a *App) SetMatcher(m Matcher) { a.matcher = m }
 
+func (a *App) SetAcquirer(aq *reseed.Acquirer) { a.acquirer = aq }
+
 func (a *App) Close() error {
 	return a.store.Close()
 }
@@ -54,11 +57,18 @@ func (a *App) Cfg() *config.Config  { return a.cfg }
 func (a *App) Store() *store.Store  { return a.store }
 func (a *App) Logger() *slog.Logger { return a.logger }
 
+type downloaderHandle struct {
+	index int
+	cfg   config.DownloaderConfig
+	cl    downloader.Client
+}
+
 func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 	a.logger.Info("pipeline start", "mode", "once", "no_network", noNetwork)
 	counts := map[string]int{}
 	hashSeen := map[string]bool{}
 	var allHashes [][]byte
+	var liveClients []downloaderHandle
 	for i, dc := range a.cfg.Downloaders {
 		client, err := downloader.New(dc)
 		if err != nil {
@@ -68,9 +78,12 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 				Message: fmt.Sprintf("downloader[%d] %s: %v", i, dc.URL, err)})
 			continue
 		}
-		torrents, herr := client.ListTorrents(ctx)
+		liveClients = append(liveClients, downloaderHandle{index: i, cfg: dc, cl: client})
+	}
+	for _, h := range liveClients {
+		torrents, herr := h.cl.ListTorrents(ctx)
 		if herr != nil {
-			a.logger.Warn("collect hashes failed", "index", i, "url", dc.URL, "err", herr)
+			a.logger.Warn("collect hashes failed", "index", h.index, "url", h.cfg.URL, "err", herr)
 		} else {
 			for _, tor := range torrents {
 				raw, derr := decodeHashBytes(strings.ToLower(strings.TrimSpace(tor.InfoHash)))
@@ -85,13 +98,13 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 				}
 			}
 		}
-		engine := reseed.New(client, a.cfg.Library.WatchDirs, a.cfg.Library.DataRoot, a.logger)
+		engine := reseed.New(h.cl, a.cfg.Library.WatchDirs, a.cfg.Library.DataRoot, a.logger)
 		results, err := engine.Run(ctx)
 		if err != nil {
-			a.logger.Warn("engine run failed", "index", i, "url", dc.URL, "err", err)
+			a.logger.Warn("engine run failed", "index", h.index, "url", h.cfg.URL, "err", err)
 			counts["failed"]++
 			a.record(ctx, store.ReseedResult{Source: store.SourceLocal, Status: store.StatusFailed,
-				Message: fmt.Sprintf("engine[%d] %s: %v", i, dc.URL, err)})
+				Message: fmt.Sprintf("engine[%d] %s: %v", h.index, h.cfg.URL, err)})
 			continue
 		}
 		for _, r := range results {
@@ -100,29 +113,33 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 				Title: r.Name, SizeBytes: r.Size, Status: r.Status, Message: r.Message})
 		}
 	}
-	netNew := a.runNetworkPhase(ctx, noNetwork, allHashes)
+	netNew, acquired := a.runNetworkPhase(ctx, noNetwork, allHashes, liveClients)
 	netTotal := 0
 	if n, err := a.store.CountMappings(ctx); err != nil {
 		a.logger.Warn("count mappings failed", "err", err)
 	} else {
 		netTotal = n
 	}
-	fmt.Fprintf(a.out, "run summary: downloaders=%d sites=%d pushed=%d failed=%d skipped=%d net_new=%d net_total=%d\n",
-		len(a.cfg.Downloaders), len(a.cfg.Sites), counts["pushed"], counts["failed"], counts["skipped"], netNew, netTotal)
+	fmt.Fprintf(a.out, "run summary: downloaders=%d sites=%d pushed=%d failed=%d skipped=%d net_new=%d net_total=%d acquired=%d\n",
+		len(a.cfg.Downloaders), len(a.cfg.Sites), counts["pushed"], counts["failed"], counts["skipped"], netNew, netTotal, acquired)
 	a.logger.Info("pipeline done")
 	return nil
 }
 
-func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][]byte) int {
-	netNew := 0
-	if noNetwork || a.matcher == nil || len(allHashes) == 0 {
-		return 0
+func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][]byte, clients []downloaderHandle) (int, int) {
+	netNew, acquired := 0, 0
+	if noNetwork || a.matcher == nil {
+		return 0, 0
+	}
+	if len(allHashes) == 0 && len(a.cfg.Sites) == 0 {
+		return 0, 0
 	}
 	recs, err := a.matcher.Match(ctx, allHashes)
 	if err != nil {
 		a.logger.Warn("network match failed", "err", err)
-		return 0
+		return 0, 0
 	}
+	var newRecords []net.Record
 	for _, r := range recs {
 		isNew, uerr := a.store.UpsertMapping(ctx, toMapping(r))
 		if uerr != nil {
@@ -131,9 +148,42 @@ func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][
 		}
 		if isNew {
 			netNew++
+			newRecords = append(newRecords, r)
 		}
 	}
-	return netNew
+	if !noNetwork && a.acquirer != nil && len(a.cfg.Sites) > 0 && len(newRecords) > 0 && len(clients) > 0 {
+		acquired = a.acquireRecords(ctx, newRecords, clients)
+	}
+	return netNew, acquired
+}
+
+func (a *App) acquireRecords(ctx context.Context, recs []net.Record, clients []downloaderHandle) int {
+	acquired := 0
+	for _, rec := range recs {
+		fetched, err := a.acquirer.Fetch(ctx, rec)
+		if err != nil {
+			a.logger.Warn("acquire failed", "title", rec.Title, "err", err)
+			continue
+		}
+		pushedAny := false
+		for _, h := range clients {
+			status, _, perr := reseed.PrepareAndPush(ctx, h.cl, fetched.Raw, fetched.Name, a.cfg.Library.DataRoot, a.logger)
+			if perr == nil && (status == "pushed" || status == "pushed-unverified") {
+				pushedAny = true
+			}
+		}
+		if pushedAny {
+			acquired++
+			a.record(ctx, store.ReseedResult{InfoHash: fetched.InfoHashHex, Source: store.SourceNetwork,
+				Title: fetched.Name, SizeBytes: fetched.Size, Status: store.StatusPushed,
+				Message: "acquired via " + fetched.SourceSite})
+		} else {
+			a.record(ctx, store.ReseedResult{InfoHash: fetched.InfoHashHex, Source: store.SourceNetwork,
+				Title: fetched.Name, SizeBytes: fetched.Size, Status: store.StatusFailed,
+				Message: "acquisition push failed"})
+		}
+	}
+	return acquired
 }
 
 func toMapping(r net.Record) store.MappingRecord {
