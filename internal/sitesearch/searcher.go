@@ -56,7 +56,7 @@ var (
 
 func (s *nexusSearcher) Search(ctx context.Context, title string) ([]SearchResult, error) {
 	target := s.cfg.BaseURL + strings.ReplaceAll(s.cfg.SearchPath, "{title}", url.QueryEscape(title))
-	body, err := s.fetch(ctx, target)
+	body, err := s.fetch(ctx, target, 8<<20)
 	if err != nil {
 		return nil, fmt.Errorf("site %s search: %w", s.cfg.Name, err)
 	}
@@ -97,7 +97,7 @@ func splitRows(page string) []string {
 
 func (s *nexusSearcher) Download(ctx context.Context, id string) ([]byte, error) {
 	target := s.cfg.BaseURL + strings.ReplaceAll(s.cfg.DownloadPath, "{id}", url.QueryEscape(id))
-	body, err := s.fetch(ctx, target)
+	body, err := s.fetch(ctx, target, 32<<20)
 	if err != nil {
 		return nil, fmt.Errorf("site %s download id %s: %w", s.cfg.Name, id, err)
 	}
@@ -107,7 +107,7 @@ func (s *nexusSearcher) Download(ctx context.Context, id string) ([]byte, error)
 	return body, nil
 }
 
-func (s *nexusSearcher) fetch(ctx context.Context, target string) ([]byte, error) {
+func (s *nexusSearcher) fetch(ctx context.Context, target string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
@@ -125,5 +125,5 @@ func (s *nexusSearcher) fetch(ctx context.Context, target string) ([]byte, error
 		io.Copy(io.Discard, resp.Body)
 		return nil, fmt.Errorf("status %d", resp.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return io.ReadAll(io.LimitReader(resp.Body, limit))
 }

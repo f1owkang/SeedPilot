@@ -1,6 +1,7 @@
 package sitesearch_test
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,7 @@ const fixtureHTML = `
 <tr><td><a href="details.php?id=103">Partial.Row.No.Size</a></td></tr>
 </table>`
 
-func newTestSite(t *testing.T, html string, torrentBody string) (config.SiteConfig, *httptest.Server) {
+func newTestSiteWithBody(t *testing.T, html string, body []byte) (config.SiteConfig, *httptest.Server) {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/torrents.php", func(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +39,7 @@ func newTestSite(t *testing.T, html string, torrentBody string) (config.SiteConf
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		_, _ = w.Write([]byte(torrentBody))
+		_, _ = w.Write(body)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -50,6 +51,11 @@ func newTestSite(t *testing.T, html string, torrentBody string) (config.SiteConf
 		DownloadPath: "/download.php?id={id}",
 	}
 	return cfg, srv
+}
+
+func newTestSite(t *testing.T, html string, torrentBody string) (config.SiteConfig, *httptest.Server) {
+	t.Helper()
+	return newTestSiteWithBody(t, html, []byte(torrentBody))
 }
 
 func TestSearcherParsesRows(t *testing.T) {
@@ -85,6 +91,18 @@ func TestSearcherDownload(t *testing.T) {
 	}
 	if _, err := s.Download(context.Background(), "999"); err == nil {
 		t.Fatal("expected error for missing id")
+	}
+}
+
+func TestSearcherDownloadAllowsLargeTorrentFiles(t *testing.T) {
+	t.Setenv("TEST_SITE_COOKIE", "uid=1; pass=abc")
+	big := bytes.Repeat([]byte("x"), 9<<20)
+	cfg, srv := newTestSiteWithBody(t, fixtureHTML, big)
+	_ = srv
+	s, _ := sitesearch.NewSearcher(cfg, nil)
+	got, err := s.Download(context.Background(), "101")
+	if err != nil || len(got) != len(big) {
+		t.Fatalf("len=%d err=%v", len(got), err)
 	}
 }
 
