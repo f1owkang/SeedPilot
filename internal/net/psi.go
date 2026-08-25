@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -35,7 +36,10 @@ func hashToP256(data []byte) (x, y *big.Int) {
 	var buf [33]byte
 	var counter uint32
 	for {
-		h := sha256.Sum256(appendU32BE(data, counter))
+		in := make([]byte, len(data)+4)
+		copy(in, data)
+		binary.BigEndian.PutUint32(in[len(data):], counter)
+		h := sha256.Sum256(in)
 		buf[0] = 0x02
 		copy(buf[1:], h[:])
 		if px, py := elliptic.UnmarshalCompressed(curve, buf[:]); px != nil {

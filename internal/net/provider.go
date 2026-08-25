@@ -53,7 +53,7 @@ func (p *Provider) Match(ctx context.Context, infoHashes [][]byte) ([]Record, er
 			if !p.verifyAny(r) || r.Validate() != nil {
 				continue
 			}
-			key := string(r.HashA) + "\x00" + string(r.HashB)
+			key := recordPairKey(r.HashA, r.HashB)
 			if seen[key] {
 				continue
 			}
@@ -85,6 +85,15 @@ func (p *Provider) verifyAny(r Record) bool {
 		}
 	}
 	return false
+}
+
+func recordPairKey(a, b []byte) string {
+	out := make([]byte, 0, len(a)+len(b)+8)
+	out = appendU32BE(out, uint32(len(a)))
+	out = append(out, a...)
+	out = appendU32BE(out, uint32(len(b)))
+	out = append(out, b...)
+	return string(out)
 }
 
 func shortID(pid peer.ID) string {
