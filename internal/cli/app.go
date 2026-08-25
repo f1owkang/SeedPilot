@@ -166,17 +166,19 @@ func (a *App) acquireRecords(ctx context.Context, recs []net.Record, clients []d
 			continue
 		}
 		pushedAny := false
+		note := ""
 		for _, h := range clients {
-			status, _, perr := reseed.PrepareAndPush(ctx, h.cl, fetched.Raw, fetched.Name, a.cfg.Library.DataRoot, a.logger)
+			status, pnote, perr := reseed.PrepareAndPush(ctx, h.cl, fetched.Raw, fetched.Name, a.cfg.Library.DataRoot, a.logger)
 			if perr == nil && (status == "pushed" || status == "pushed-unverified") {
 				pushedAny = true
+				note = pnote
 			}
 		}
 		if pushedAny {
 			acquired++
 			a.record(ctx, store.ReseedResult{InfoHash: fetched.InfoHashHex, Source: store.SourceNetwork,
 				Title: fetched.Name, SizeBytes: fetched.Size, Status: store.StatusPushed,
-				Message: "acquired via " + fetched.SourceSite})
+				Message: joinNonEmpty("acquired via "+fetched.SourceSite, note)})
 		} else {
 			a.record(ctx, store.ReseedResult{InfoHash: fetched.InfoHashHex, Source: store.SourceNetwork,
 				Title: fetched.Name, SizeBytes: fetched.Size, Status: store.StatusFailed,
@@ -212,4 +214,14 @@ func storePath() string {
 		return p
 	}
 	return "seedpilot.db"
+}
+
+func joinNonEmpty(parts ...string) string {
+	kept := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, "; ")
 }

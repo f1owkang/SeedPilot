@@ -108,7 +108,11 @@ func (e *Engine) processOne(ctx context.Context, path string, have map[string]bo
 	status, note, perr := PrepareAndPush(ctx, e.dl, raw, tor.Name, e.dataRoot, e.logger)
 	status = normalizePushStatus(status, perr)
 	if status == "pushed" {
-		e.logger.Info("backfilled", "path", path, "hash", hashHex, "save_path", savePath)
+		args := []any{"path", path, "hash", hashHex, "save_path", savePath}
+		if note != "" {
+			args = append(args, "note", note)
+		}
+		e.logger.Info("backfilled", args...)
 	}
 	return &Result{Path: path, InfoHash: hashHex, Name: tor.Name, Size: tor.TotalSize, SavePath: savePath,
 		Status: status, Message: joinNonEmpty(note, messageFrom(perr))}
