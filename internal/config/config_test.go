@@ -165,3 +165,13 @@ sites:
 		t.Fatalf("want {title} placeholder error, got %v", err)
 	}
 }
+
+func TestValidateRejectsEmptyLogLevel(t *testing.T) {
+	cfg := &config.Config{
+		Downloaders: []config.DownloaderConfig{{Type: "qbittorrent", URL: "http://127.0.0.1:8080"}},
+	}
+	err := cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "log.level") {
+		t.Fatalf("want log.level error, got %v", err)
+	}
+}

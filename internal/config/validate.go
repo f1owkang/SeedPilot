@@ -34,7 +34,7 @@ func (c *Config) Validate() error {
 		}
 	}
 	switch c.Log.Level {
-	case "", "debug", "info", "warn", "error":
+	case "debug", "info", "warn", "error":
 	default:
 		return fmt.Errorf("log.level %q: want debug|info|warn|error", c.Log.Level)
 	}
