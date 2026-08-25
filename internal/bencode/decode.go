@@ -8,6 +8,8 @@ import (
 
 var ErrTruncated = errors.New("bencode: unexpected end of input")
 
+const maxDepth = 64
+
 type Kind int
 
 const (
@@ -46,7 +48,7 @@ func (v Value) Raw(key string, src []byte) []byte {
 }
 
 func Decode(src []byte) (Value, error) {
-	v, next, err := decodeValue(src, 0)
+	v, next, err := decodeValue(src, 0, 0)
 	if err != nil {
 		return Value{}, err
 	}
@@ -56,7 +58,10 @@ func Decode(src []byte) (Value, error) {
 	return v, nil
 }
 
-func decodeValue(src []byte, pos int) (Value, int, error) {
+func decodeValue(src []byte, pos int, depth int) (Value, int, error) {
+	if depth > maxDepth {
+		return Value{}, pos, fmt.Errorf("bencode: nesting deeper than %d", maxDepth)
+	}
 	if pos >= len(src) {
 		return Value{}, pos, ErrTruncated
 	}
@@ -64,9 +69,9 @@ func decodeValue(src []byte, pos int) (Value, int, error) {
 	case 'i':
 		return decodeInt(src, pos)
 	case 'l':
-		return decodeList(src, pos)
+		return decodeList(src, pos, depth+1)
 	case 'd':
-		return decodeDict(src, pos)
+		return decodeDict(src, pos, depth+1)
 	default:
 		if c >= '0' && c <= '9' {
 			return decodeString(src, pos)
@@ -125,6 +130,9 @@ func decodeString(src []byte, pos int) (Value, int, error) {
 	if err != nil || n < 0 {
 		return Value{}, pos, fmt.Errorf("bencode: bad string length %q", string(src[pos:colon]))
 	}
+	if n > int64(len(src)) {
+		return Value{}, pos, ErrTruncated
+	}
 	start := colon + 1
 	end := start + int(n)
 	if end > len(src) || start > end {
@@ -133,7 +141,7 @@ func decodeString(src []byte, pos int) (Value, int, error) {
 	return Value{Kind: KindString, Bytes: src[start:end]}, end, nil
 }
 
-func decodeList(src []byte, pos int) (Value, int, error) {
+func decodeList(src []byte, pos int, depth int) (Value, int, error) {
 	list := []Value{}
 	pos++
 	for {
@@ -143,7 +151,7 @@ func decodeList(src []byte, pos int) (Value, int, error) {
 		if src[pos] == 'e' {
 			return Value{Kind: KindList, List: list}, pos + 1, nil
 		}
-		elem, next, err := decodeValue(src, pos)
+		elem, next, err := decodeValue(src, pos, depth)
 		if err != nil {
 			return Value{}, next, err
 		}
@@ -152,7 +160,7 @@ func decodeList(src []byte, pos int) (Value, int, error) {
 	}
 }
 
-func decodeDict(src []byte, pos int) (Value, int, error) {
+func decodeDict(src []byte, pos int, depth int) (Value, int, error) {
 	dict := map[string]Value{}
 	keys := []string{}
 	raws := map[string]Span{}
@@ -170,7 +178,7 @@ func decodeDict(src []byte, pos int) (Value, int, error) {
 		}
 		key := string(keyV.Bytes)
 		valStart := next
-		val, valEnd, err := decodeValue(src, valStart)
+		val, valEnd, err := decodeValue(src, valStart, depth)
 		if err != nil {
 			return Value{}, valEnd, err
 		}

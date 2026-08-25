@@ -98,6 +98,14 @@ func TestDecodeErrors(t *testing.T) {
 	}
 }
 
+func TestDecodeRejectsDeepNesting(t *testing.T) {
+	src := bytes.Repeat([]byte("l"), 100)
+	src = append(src, bytes.Repeat([]byte("e"), 100)...)
+	if _, err := bencode.Decode(src); err == nil {
+		t.Fatal("expected depth limit error")
+	}
+}
+
 func TestRawMissingKey(t *testing.T) {
 	src := []byte("d1:a1:be")
 	v, _ := bencode.Decode(src)
