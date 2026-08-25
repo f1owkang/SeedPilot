@@ -164,32 +164,33 @@ func (m mappingResolver) AllRecords(ctx context.Context) ([]net.Record, error) {
 }
 
 func recordFromMapping(m store.MappingRecord) (net.Record, error) {
-	hashA, err := decodeHash32(m.HashA)
+	hashA, err := decodeHashBytes(m.HashA)
 	if err != nil {
 		return net.Record{}, err
 	}
-	hashB, err := decodeHash32(m.HashB)
+	hashB, err := decodeHashBytes(m.HashB)
 	if err != nil {
 		return net.Record{}, err
 	}
 	r := net.Record{HashA: hashA, HashB: hashB, Size: uint64(m.SizeBytes), Title: m.Title}
-	if len(m.Sig) == len(r.Sig) {
-		copy(r.Sig[:], m.Sig)
+	if len(m.Sig) < ed25519.SignatureSize {
+		return net.Record{}, fmt.Errorf("mapping %q: sig %d bytes, want >= %d", m.Title, len(m.Sig), ed25519.SignatureSize)
 	}
+	copy(r.Sig[:], m.Sig)
 	return r, nil
 }
 
-func decodeHash32(s string) ([32]byte, error) {
-	var out [32]byte
+const minInfoHashLen = 20
+
+func decodeHashBytes(s string) ([]byte, error) {
 	raw, err := hex.DecodeString(s)
 	if err != nil {
-		return out, fmt.Errorf("decode hash %q: %w", s, err)
+		return nil, fmt.Errorf("decode hash %q: %w", s, err)
 	}
-	if len(raw) != len(out) {
-		return out, fmt.Errorf("hash %q: want 32 bytes, got %d", s, len(raw))
+	if len(raw) < minInfoHashLen || len(raw)%2 != 0 {
+		return nil, fmt.Errorf("hash %q: want at least %d bytes, got %d", s, minInfoHashLen, len(raw))
 	}
-	copy(out[:], raw)
-	return out, nil
+	return raw, nil
 }
 
 func loadTrustedKeys(path string, logger *slog.Logger) []ed25519.PublicKey {

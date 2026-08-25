@@ -20,7 +20,7 @@ import (
 
 type Matcher interface {
 	Name() string
-	Match(ctx context.Context, hashes [][32]byte) ([]net.Record, error)
+	Match(ctx context.Context, hashes [][]byte) ([]net.Record, error)
 }
 
 type App struct {
@@ -57,8 +57,8 @@ func (a *App) Logger() *slog.Logger { return a.logger }
 func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 	a.logger.Info("pipeline start", "mode", "once", "no_network", noNetwork)
 	counts := map[string]int{}
-	hashSeen := map[[32]byte]bool{}
-	var allHashes [][32]byte
+	hashSeen := map[string]bool{}
+	var allHashes [][]byte
 	for i, dc := range a.cfg.Downloaders {
 		client, err := downloader.New(dc)
 		if err != nil {
@@ -73,15 +73,15 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 			a.logger.Warn("collect hashes failed", "index", i, "url", dc.URL, "err", herr)
 		} else {
 			for _, tor := range torrents {
-				raw, derr := hex.DecodeString(strings.ToLower(strings.TrimSpace(tor.InfoHash)))
-				if derr != nil || len(raw) != 32 {
+				raw, derr := decodeHashBytes(strings.ToLower(strings.TrimSpace(tor.InfoHash)))
+				if derr != nil {
+					a.logger.Warn("skip unusable info hash", "hash", tor.InfoHash, "err", derr)
 					continue
 				}
-				var h [32]byte
-				copy(h[:], raw)
-				if !hashSeen[h] {
-					hashSeen[h] = true
-					allHashes = append(allHashes, h)
+				key := string(raw)
+				if !hashSeen[key] {
+					hashSeen[key] = true
+					allHashes = append(allHashes, raw)
 				}
 			}
 		}
@@ -113,7 +113,7 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 	return nil
 }
 
-func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][32]byte) int {
+func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][]byte) int {
 	netNew := 0
 	if noNetwork || a.matcher == nil || len(allHashes) == 0 {
 		return 0
@@ -138,8 +138,8 @@ func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][
 
 func toMapping(r net.Record) store.MappingRecord {
 	return store.MappingRecord{
-		HashA:     hex.EncodeToString(r.HashA[:]),
-		HashB:     hex.EncodeToString(r.HashB[:]),
+		HashA:     hex.EncodeToString(r.HashA),
+		HashB:     hex.EncodeToString(r.HashB),
 		SizeBytes: int64(r.Size),
 		Title:     r.Title,
 		Sig:       r.Sig[:],

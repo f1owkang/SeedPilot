@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -160,18 +161,20 @@ func TestServeRunsPipelineOnce(t *testing.T) {
 
 type fakeMatcher struct {
 	calls int
+	got   [][]byte
 	recs  []net.Record
 	err   error
 }
 
 func (f *fakeMatcher) Name() string { return "fake" }
 
-func (f *fakeMatcher) Match(ctx context.Context, hashes [][32]byte) ([]net.Record, error) {
+func (f *fakeMatcher) Match(ctx context.Context, hashes [][]byte) ([]net.Record, error) {
 	f.calls++
+	f.got = hashes
 	return f.recs, f.err
 }
 
-func liveDownloaderServer(t *testing.T, hashHex string) string {
+func multiTorrentServer(t *testing.T, hashes []string) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -179,13 +182,22 @@ func liveDownloaderServer(t *testing.T, hashHex string) string {
 			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test-sid"})
 			_, _ = w.Write([]byte("Ok."))
 		case "/api/v2/torrents/info":
-			fmt.Fprintf(w, `[{"hash":%q,"name":"ubuntu-24.04","size":1234,"state":"uploading"}]`, hashHex)
+			var rows []string
+			for i, h := range hashes {
+				rows = append(rows, fmt.Sprintf(`{"hash":%q,"name":"t%d","size":1234,"state":"uploading"}`, h, i))
+			}
+			fmt.Fprintf(w, "[%s]", strings.Join(rows, ","))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+func liveDownloaderServer(t *testing.T, hashHex string) string {
+	t.Helper()
+	return multiTorrentServer(t, []string{hashHex})
 }
 
 func newTestApp(t *testing.T, cfg *config.Config, m cli.Matcher) (*cli.App, *bytes.Buffer) {
@@ -197,6 +209,18 @@ func newTestApp(t *testing.T, cfg *config.Config, m cli.Matcher) (*cli.App, *byt
 	t.Cleanup(func() { _ = st.Close() })
 	out := &bytes.Buffer{}
 	app := cli.NewAppWithComponents(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), st, m, out)
+	return app, out
+}
+
+func newTestAppWithLogs(t *testing.T, cfg *config.Config, m cli.Matcher, logs io.Writer) (*cli.App, *bytes.Buffer) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "sp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	out := &bytes.Buffer{}
+	app := cli.NewAppWithComponents(cfg, slog.New(slog.NewTextHandler(logs, nil)), st, m, out)
 	return app, out
 }
 
@@ -225,6 +249,50 @@ func TestRunNetworkPhaseIntegration(t *testing.T) {
 	}
 }
 
+func TestRunCollectsBitTorrentV1InfoHash(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Schedule.Interval = config.Duration(time.Hour)
+	cfg.Log.Level = "error"
+	v1Hex := strings.Repeat("ab", 20)
+	cfg.Downloaders = []config.DownloaderConfig{{Type: "qbittorrent", URL: liveDownloaderServer(t, v1Hex)}}
+	fake := &fakeMatcher{}
+	app, _ := newTestApp(t, cfg, fake)
+	if err := app.RunOnce(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls != 1 {
+		t.Fatalf("matcher calls = %d, want 1 for 40-hex v1 info hash", fake.calls)
+	}
+	want, _ := hex.DecodeString(v1Hex)
+	if len(fake.got) != 1 || !bytes.Equal(fake.got[0], want) {
+		t.Fatalf("matcher received unexpected hashes: %v", fake.got)
+	}
+}
+
+func TestRunWarnsAndSkipsUnusableInfoHashes(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Schedule.Interval = config.Duration(time.Hour)
+	cfg.Log.Level = "warn"
+	shortHex := strings.Repeat("cd", 19)
+	cfg.Downloaders = []config.DownloaderConfig{{Type: "qbittorrent", URL: multiTorrentServer(t, []string{shortHex, "zznothex"})}}
+	fake := &fakeMatcher{}
+	logs := &bytes.Buffer{}
+	app, _ := newTestAppWithLogs(t, cfg, fake, logs)
+	if err := app.RunOnce(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls != 0 {
+		t.Fatalf("matcher calls = %d, want 0 (all hashes unusable)", fake.calls)
+	}
+	logged := logs.String()
+	if !strings.Contains(logged, "level=WARN") {
+		t.Fatalf("no warn entries logged: %q", logged)
+	}
+	if !strings.Contains(logged, shortHex) || !strings.Contains(logged, "zznothex") {
+		t.Fatalf("offending hashes missing from warn log: %q", logged)
+	}
+}
+
 func TestRunSkipsMatcherWhenNoHashesCollected(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Schedule.Interval = config.Duration(time.Hour)
@@ -248,9 +316,8 @@ func TestRunUpsertsMatchedRecordsAndCountsNetNew(t *testing.T) {
 	cfg.Schedule.Interval = config.Duration(time.Hour)
 	cfg.Log.Level = "error"
 	cfg.Downloaders = []config.DownloaderConfig{{Type: "qbittorrent", URL: liveDownloaderServer(t, strings.Repeat("ab", 32))}}
-	var hashA, hashB [32]byte
-	copy(hashA[:], bytes.Repeat([]byte{0xab}, 32))
-	copy(hashB[:], bytes.Repeat([]byte{0xcd}, 32))
+	hashA := bytes.Repeat([]byte{0xab}, 32)
+	hashB := bytes.Repeat([]byte{0xcd}, 32)
 	fake := &fakeMatcher{recs: []net.Record{{HashA: hashA, HashB: hashB, Size: 5, Title: "matched-title"}}}
 	app, out := newTestApp(t, cfg, fake)
 	ctx := context.Background()
