@@ -102,13 +102,15 @@ func NewNode(ctx context.Context, cfg NodeConfig, priv crypto.PrivKey, sk *Serve
 				dht.ProtocolPrefix("/seedpilot"))
 			if derr != nil {
 				logger.Warn("dht init failed", "err", derr)
-			} else if berr := kd.Bootstrap(ctx); berr != nil {
-				logger.Warn("dht bootstrap failed", "err", berr)
 			} else {
 				n.kadDHT = kd
+				go func() {
+					if berr := kd.Bootstrap(ctx); berr != nil {
+						logger.Warn("dht bootstrap failed", "err", berr)
+					}
+				}()
 			}
 		}
-		n.Connect(ctx, cfg.Bootstrap)
 	}
 
 	h.SetStreamHandler(ProtocolID, func(s network.Stream) {
