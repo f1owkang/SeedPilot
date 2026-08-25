@@ -49,7 +49,7 @@ func (e *Engine) Run(ctx context.Context) ([]Result, error) {
 		if ctx.Err() != nil {
 			return results, ctx.Err()
 		}
-		entries, err := scanTorrents(dir)
+		entries, err := scanTorrents(dir, e.logger)
 		if err != nil {
 			e.logger.Warn("scan failed", "dir", dir, "err", err)
 			continue
@@ -67,11 +67,15 @@ func (e *Engine) Run(ctx context.Context) ([]Result, error) {
 	return results, nil
 }
 
-func scanTorrents(root string) ([]string, error) {
+func scanTorrents(root string, logger *slog.Logger) ([]string, error) {
 	var paths []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			logger.Warn("walk entry skipped", "path", path, "err", err)
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if d.IsDir() || !strings.EqualFold(filepath.Ext(path), ".torrent") {
 			return nil
@@ -96,6 +100,7 @@ func (e *Engine) processOne(ctx context.Context, path string, have map[string]bo
 		e.logger.Debug("already seeding", "path", path, "hash", hashHex)
 		return nil
 	}
+	have[strings.ToLower(hashHex)] = true
 	savePath := ""
 	if e.dataRoot != "" {
 		savePath = filepath.Join(e.dataRoot, tor.Name)

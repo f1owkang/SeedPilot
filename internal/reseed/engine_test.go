@@ -167,6 +167,62 @@ func TestEngineAddFailureIsFailed(t *testing.T) {
 	}
 }
 
+func TestEngineContinuesPastUnreadableSubdir(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "locked")
+	if err := os.Mkdir(bad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(bad, 0o755) })
+	if err := os.Chmod(bad, 0o000); err != nil {
+		t.Skip("cannot chmod on this filesystem")
+	}
+	if f, err := os.Open(bad); err == nil {
+		_, rdErr := f.ReadDir(-1)
+		_ = f.Close()
+		if rdErr == nil {
+			t.Skip("chmod does not restrict directory reads on this filesystem")
+		}
+	}
+	writeTorrent(t, dir, "ok.torrent", "Survivor", 5)
+	results, err := newEngine(t, &stubClient{}, []string{dir}, "").Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range results {
+		if r.Name == "Survivor" && r.Status == "pushed" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("survivor torrent not backfilled: %+v", results)
+	}
+}
+
+func TestEngineDedupesIdenticalInfoHashWithinRun(t *testing.T) {
+	dir := t.TempDir()
+	p := writeTorrent(t, dir, "a.torrent", "Same-Torrent", 7)
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b.torrent"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stub := &stubClient{}
+	results, err := newEngine(t, stub, []string{dir}, "").Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Status != "pushed" || results[0].Path != p {
+		t.Fatalf("results = %+v", results)
+	}
+	if len(stub.added) != 1 {
+		t.Fatalf("added = %d", len(stub.added))
+	}
+}
+
 func TestEngineEndToEndWithFakeQbit(t *testing.T) {
 	var added [][]byte
 	mux := http.NewServeMux()
