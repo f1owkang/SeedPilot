@@ -16,6 +16,7 @@ import (
 	"github.com/seedpilot/seedpilot/internal/logging"
 	"github.com/seedpilot/seedpilot/internal/net"
 	"github.com/seedpilot/seedpilot/internal/reseed"
+	"github.com/seedpilot/seedpilot/internal/sitesearch"
 	"github.com/seedpilot/seedpilot/internal/store"
 	"github.com/seedpilot/seedpilot/internal/web"
 )
@@ -120,6 +121,75 @@ func (a *App) RecentMappings(limit int) []store.MappingRecord {
 
 func (a *App) TriggerPass(ctx context.Context) error {
 	return a.RunOnce(ctx, false)
+}
+
+const probeQuery = "test"
+
+func (a *App) TestDownloader(ctx context.Context, d web.DownloaderTest) web.TestResult {
+	client, err := downloader.NewWithCredentials(d.Type, d.URL, d.Username, d.Password)
+	if err != nil {
+		return web.TestResult{Detail: err.Error()}
+	}
+	torrents, err := client.ListTorrents(ctx)
+	if err != nil {
+		return web.TestResult{Detail: err.Error()}
+	}
+	return web.TestResult{OK: true, Count: int64(len(torrents))}
+}
+
+func (a *App) TestSite(ctx context.Context, s web.SiteTest) web.TestResult {
+	searcher, err := sitesearch.NewSearcherWithCookie(config.SiteConfig{
+		Name:         s.Name,
+		BaseURL:      s.BaseURL,
+		SearchPath:   s.SearchPath,
+		DownloadPath: s.DownloadPath,
+	}, s.Cookie, nil)
+	if err != nil {
+		return web.TestResult{Detail: err.Error()}
+	}
+	results, err := searcher.Search(ctx, probeQuery)
+	if err != nil {
+		return web.TestResult{Detail: err.Error()}
+	}
+	return web.TestResult{OK: true, Count: int64(len(results))}
+}
+
+func (a *App) ApplyWizard(w web.WizardPayload) error {
+	a.cfg.Downloaders = []config.DownloaderConfig{{
+		Type:          w.Downloader.Type,
+		URL:           w.Downloader.URL,
+		Username:      w.Downloader.Username,
+		PlainPassword: w.Downloader.Password,
+	}}
+	sites := make([]config.SiteConfig, 0, len(w.Sites))
+	for _, s := range w.Sites {
+		sites = append(sites, config.SiteConfig{
+			Name:         s.Name,
+			BaseURL:      s.BaseURL,
+			PlainCookie:  s.Cookie,
+			SearchPath:   s.SearchPath,
+			DownloadPath: s.DownloadPath,
+		})
+	}
+	a.cfg.Sites = sites
+	if w.IntervalMinutes > 0 {
+		a.cfg.Schedule.Interval = config.Duration(time.Duration(w.IntervalMinutes) * time.Minute)
+	}
+	if w.DataRoot != "" {
+		a.cfg.Library.DataRoot = w.DataRoot
+	}
+	if err := a.cfg.Validate(); err != nil {
+		return fmt.Errorf("wizard config invalid: %w", err)
+	}
+	if err := config.Save(a.CfgPath(), a.cfg); err != nil {
+		return fmt.Errorf("save config: %w", err)
+	}
+	a.reloadAcquirer()
+	return nil
+}
+
+func (a *App) reloadAcquirer() {
+	a.SetAcquirer(buildAcquirer(a.cfg, a.logger))
 }
 
 type downloaderHandle struct {

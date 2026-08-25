@@ -33,17 +33,24 @@ type nexusSearcher struct {
 
 func NewSearcher(cfg config.SiteConfig, httpClient *http.Client) (Searcher, error) {
 	cookie := ""
-	if cfg.Cookie != "" {
+	switch {
+	case cfg.PlainCookie != "":
+		cookie = cfg.PlainCookie
+	case cfg.Cookie != "":
 		resolved, err := cfg.Cookie.Resolve()
 		if err != nil {
 			return nil, err
 		}
 		cookie = resolved
 	}
+	return NewSearcherWithCookie(cfg, cookie, httpClient)
+}
+
+func NewSearcherWithCookie(cfg config.SiteConfig, cookieValue string, httpClient *http.Client) (Searcher, error) {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 30 * time.Second}
 	}
-	return &nexusSearcher{cfg: cfg, cookie: cookie, client: httpClient}, nil
+	return &nexusSearcher{cfg: cfg, cookie: cookieValue, client: httpClient}, nil
 }
 
 func (s *nexusSearcher) Name() string { return s.cfg.Name }

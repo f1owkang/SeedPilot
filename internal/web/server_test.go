@@ -13,10 +13,16 @@ import (
 )
 
 type fakeBackend struct {
-	triggers int
-	results  []store.ReseedResult
-	mappings []store.MappingRecord
-	snap     web.Snapshot
+	triggers   int
+	results    []store.ReseedResult
+	mappings   []store.MappingRecord
+	snap       web.Snapshot
+	dlProbes   []web.DownloaderTest
+	siteProbes []web.SiteTest
+	applies    []web.WizardPayload
+	dlResult   web.TestResult
+	siteResult web.TestResult
+	applyErr   error
 }
 
 func (f *fakeBackend) Snapshot() web.Snapshot                         { return f.snap }

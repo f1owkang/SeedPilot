@@ -32,25 +32,32 @@ type Client interface {
 }
 
 func New(cfg config.DownloaderConfig) (Client, error) {
-	switch cfg.Type {
-	case "qbittorrent":
-	case "transmission":
-	default:
-		return nil, fmt.Errorf("downloader type %q: want qbittorrent or transmission", cfg.Type)
-	}
 	password := ""
-	if cfg.Password != "" {
+	switch {
+	case cfg.PlainPassword != "":
+		password = cfg.PlainPassword
+	case cfg.Password != "":
 		resolved, err := cfg.Password.Resolve()
 		if err != nil {
 			return nil, err
 		}
 		password = resolved
 	}
-	httpClient := &http.Client{Timeout: 30 * time.Second}
-	switch cfg.Type {
+	return NewWithCredentials(cfg.Type, cfg.URL, cfg.Username, password)
+}
+
+func NewWithCredentials(clientType, url, username, plainPassword string) (Client, error) {
+	switch clientType {
 	case "qbittorrent":
-		return newQBittorrent(httpClient, cfg.URL, cfg.Username, password), nil
+	case "transmission":
 	default:
-		return newTransmission(httpClient, cfg.URL, cfg.Username, password), nil
+		return nil, fmt.Errorf("downloader type %q: want qbittorrent or transmission", clientType)
+	}
+	httpClient := &http.Client{Timeout: 30 * time.Second}
+	switch clientType {
+	case "qbittorrent":
+		return newQBittorrent(httpClient, url, username, plainPassword), nil
+	default:
+		return newTransmission(httpClient, url, username, plainPassword), nil
 	}
 }

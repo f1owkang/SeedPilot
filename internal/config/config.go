@@ -39,16 +39,18 @@ type LogConfig struct {
 }
 
 type DownloaderConfig struct {
-	Type     string    `yaml:"type"`
-	URL      string    `yaml:"url"`
-	Username string    `yaml:"username"`
-	Password SecretRef `yaml:"password_env"`
+	Type          string    `yaml:"type"`
+	URL           string    `yaml:"url"`
+	Username      string    `yaml:"username"`
+	Password      SecretRef `yaml:"password_env"`
+	PlainPassword string    `yaml:"password,omitempty"`
 }
 
 type SiteConfig struct {
 	Name         string    `yaml:"name"`
 	BaseURL      string    `yaml:"base_url"`
 	Cookie       SecretRef `yaml:"cookie_env"`
+	PlainCookie  string    `yaml:"cookie,omitempty"`
 	SearchPath   string    `yaml:"search_path"`
 	DownloadPath string    `yaml:"download_path"`
 }

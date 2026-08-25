@@ -27,6 +27,9 @@ type Backend interface {
 	RecentResults(limit int) []store.ReseedResult
 	RecentMappings(limit int) []store.MappingRecord
 	TriggerPass(ctx context.Context) error
+	TestDownloader(ctx context.Context, d DownloaderTest) TestResult
+	TestSite(ctx context.Context, s SiteTest) TestResult
+	ApplyWizard(w WizardPayload) error
 }
 
 func New(b Backend, token string) http.Handler {
@@ -46,6 +49,31 @@ func New(b Backend, token string) http.Handler {
 	api.Handle("POST /api/run", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = b.TriggerPass(r.Context())
 		writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true})
+	})))
+	api.Handle("POST /api/wizard/test-downloader", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var d DownloaderTest
+		if !decodeJSON(w, r, &d) {
+			return
+		}
+		writeJSON(w, http.StatusOK, b.TestDownloader(r.Context(), d))
+	})))
+	api.Handle("POST /api/wizard/test-site", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var s SiteTest
+		if !decodeJSON(w, r, &s) {
+			return
+		}
+		writeJSON(w, http.StatusOK, b.TestSite(r.Context(), s))
+	})))
+	api.Handle("POST /api/wizard/complete", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p WizardPayload
+		if !decodeJSON(w, r, &p) {
+			return
+		}
+		if err := b.ApplyWizard(p); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})))
 	mux.Handle("/api/", api)
 	index := IndexHTML()
@@ -85,6 +113,14 @@ func parseLimit(r *http.Request, def int) int {
 		n = 200
 	}
 	return n
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return false
+	}
+	return true
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
