@@ -140,6 +140,47 @@ network:
 	}
 }
 
+func TestLoadWebDefaults(t *testing.T) {
+	cfg, err := config.Load(writeFile(t, "downloaders:\n  - type: qbittorrent\n    url: http://127.0.0.1:8080\n"))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !cfg.Web.Enabled {
+		t.Error("web.enabled default = false, want true")
+	}
+	if cfg.Web.ListenAddr != "127.0.0.1:8900" {
+		t.Errorf("web.listen_addr = %q, want 127.0.0.1:8900", cfg.Web.ListenAddr)
+	}
+	if cfg.Web.Token != "" {
+		t.Errorf("web.token = %q, want empty (generated on first start)", cfg.Web.Token)
+	}
+}
+
+func TestLoadExplicitWebSettingsSurvive(t *testing.T) {
+	content := `
+downloaders:
+  - type: qbittorrent
+    url: http://127.0.0.1:8080
+web:
+  enabled: false
+  listen_addr: 0.0.0.0:9000
+  token: secret-token
+`
+	cfg, err := config.Load(writeFile(t, content))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Web.Enabled {
+		t.Error("explicit web.enabled=false was clobbered by defaults")
+	}
+	if cfg.Web.ListenAddr != "0.0.0.0:9000" {
+		t.Errorf("web.listen_addr = %q, want 0.0.0.0:9000", cfg.Web.ListenAddr)
+	}
+	if cfg.Web.Token != "secret-token" {
+		t.Errorf("web.token = %q, want secret-token", cfg.Web.Token)
+	}
+}
+
 func TestLoadMissingFile(t *testing.T) {
 	if _, err := config.Load(filepath.Join(t.TempDir(), "nope.yaml")); err == nil {
 		t.Fatal("expected error for missing file")

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/seedpilot/seedpilot/internal/config"
@@ -25,24 +26,26 @@ type Matcher interface {
 
 type App struct {
 	cfg      *config.Config
+	cfgPath  string
 	logger   *slog.Logger
 	store    *store.Store
 	matcher  Matcher
 	acquirer *reseed.Acquirer
 	out      io.Writer
+	passMu   sync.Mutex
 }
 
-func NewApp(cfg *config.Config) (*App, error) {
+func NewApp(cfg *config.Config, cfgPath string) (*App, error) {
 	logger := logging.New(cfg.Log.Level, os.Stdout)
 	st, err := store.Open(storePath())
 	if err != nil {
 		return nil, err
 	}
-	return NewAppWithComponents(cfg, logger, st, nil, os.Stdout), nil
+	return NewAppWithComponents(cfg, cfgPath, logger, st, nil, os.Stdout), nil
 }
 
-func NewAppWithComponents(cfg *config.Config, logger *slog.Logger, st *store.Store, m Matcher, out io.Writer) *App {
-	return &App{cfg: cfg, logger: logger, store: st, matcher: m, out: out}
+func NewAppWithComponents(cfg *config.Config, cfgPath string, logger *slog.Logger, st *store.Store, m Matcher, out io.Writer) *App {
+	return &App{cfg: cfg, cfgPath: cfgPath, logger: logger, store: st, matcher: m, out: out}
 }
 
 func (a *App) SetMatcher(m Matcher) { a.matcher = m }
@@ -54,8 +57,76 @@ func (a *App) Close() error {
 }
 
 func (a *App) Cfg() *config.Config  { return a.cfg }
+func (a *App) CfgPath() string      { return a.cfgPath }
 func (a *App) Store() *store.Store  { return a.store }
 func (a *App) Logger() *slog.Logger { return a.logger }
+
+type Snapshot struct {
+	Pushed   int
+	Failed   int
+	Skipped  int
+	NetNew   int
+	NetTotal int
+	LastRun  time.Time
+}
+
+const recentLimitCap = 200
+
+func clampListLimit(limit int) int {
+	switch {
+	case limit <= 0:
+		return -1
+	case limit > recentLimitCap:
+		return recentLimitCap
+	default:
+		return limit
+	}
+}
+
+func (a *App) Snapshot() Snapshot {
+	ctx := context.Background()
+	snap := Snapshot{}
+	if counts, err := a.store.CountByStatus(ctx); err != nil {
+		a.logger.Warn("count results failed", "err", err)
+	} else {
+		snap.Pushed = counts[store.StatusPushed]
+		snap.Failed = counts[store.StatusFailed]
+		snap.Skipped = counts[store.StatusSkipped]
+	}
+	if netTotal, err := a.store.CountMappings(ctx); err != nil {
+		a.logger.Warn("count mappings failed", "err", err)
+	} else {
+		snap.NetTotal = netTotal
+	}
+	if recent, err := a.store.ListResults(ctx, 1); err != nil {
+		a.logger.Warn("list results failed", "err", err)
+	} else if len(recent) > 0 {
+		snap.LastRun = recent[0].CreatedAt
+	}
+	return snap
+}
+
+func (a *App) RecentResults(limit int) []store.ReseedResult {
+	rows, err := a.store.ListResults(context.Background(), clampListLimit(limit))
+	if err != nil {
+		a.logger.Warn("list results failed", "err", err)
+		return nil
+	}
+	return rows
+}
+
+func (a *App) RecentMappings(limit int) []store.MappingRecord {
+	rows, err := a.store.ListMappings(context.Background(), clampListLimit(limit))
+	if err != nil {
+		a.logger.Warn("list mappings failed", "err", err)
+		return nil
+	}
+	return rows
+}
+
+func (a *App) TriggerPass(ctx context.Context) error {
+	return a.RunOnce(ctx, false)
+}
 
 type downloaderHandle struct {
 	index int
@@ -64,6 +135,11 @@ type downloaderHandle struct {
 }
 
 func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
+	if !a.passMu.TryLock() {
+		a.logger.Warn("pass already running")
+		return nil
+	}
+	defer a.passMu.Unlock()
 	a.logger.Info("pipeline start", "mode", "once", "no_network", noNetwork)
 	counts := map[string]int{}
 	hashSeen := map[string]bool{}

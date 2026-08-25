@@ -216,7 +216,7 @@ func newTestApp(t *testing.T, cfg *config.Config, m cli.Matcher) (*cli.App, *byt
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	out := &bytes.Buffer{}
-	app := cli.NewAppWithComponents(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), st, m, out)
+	app := cli.NewAppWithComponents(cfg, "", slog.New(slog.NewTextHandler(io.Discard, nil)), st, m, out)
 	return app, out
 }
 
@@ -228,7 +228,7 @@ func newTestAppWithLogs(t *testing.T, cfg *config.Config, m cli.Matcher, logs io
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	out := &bytes.Buffer{}
-	app := cli.NewAppWithComponents(cfg, slog.New(slog.NewTextHandler(logs, nil)), st, m, out)
+	app := cli.NewAppWithComponents(cfg, "", slog.New(slog.NewTextHandler(logs, nil)), st, m, out)
 	return app, out
 }
 
@@ -494,7 +494,7 @@ func TestRunEndToEndAcquiresMatchedRecord(t *testing.T) {
 
 	fake := &fakeMatcher{recs: []net.Record{rec}}
 	out := &bytes.Buffer{}
-	app := cli.NewAppWithComponents(cfg, quietCLILogger(), st, fake, out)
+	app := cli.NewAppWithComponents(cfg, "", quietCLILogger(), st, fake, out)
 	app.SetAcquirer(reseed.NewAcquirer(cliSitesFromConfigs(t, cfg), quietCLILogger()))
 
 	if err := app.RunOnce(context.Background(), false); err != nil {

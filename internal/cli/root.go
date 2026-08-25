@@ -106,7 +106,7 @@ func buildApp(cfgPath string, noNetwork bool, out io.Writer) (*App, func(), erro
 	if err := cfg.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("invalid config: %w", err)
 	}
-	app, err := NewApp(cfg)
+	app, err := NewApp(cfg, cfgPath)
 	if err != nil {
 		return nil, nil, err
 	}

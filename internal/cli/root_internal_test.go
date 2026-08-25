@@ -93,7 +93,7 @@ func TestRunServeStopsOnContextCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	app := NewAppWithComponents(cfg, discardLogger(), st, nil, io.Discard)
+	app := NewAppWithComponents(cfg, "", discardLogger(), st, nil, io.Discard)
 	var passes atomic.Int32
 	go func() {
 		for passes.Load() == 0 {

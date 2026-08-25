@@ -42,4 +42,8 @@ func applyDefaults(c *Config) {
 	if c.Network.MaxQueryPeers == 0 {
 		c.Network.MaxQueryPeers = 3
 	}
+	c.Web.Enabled = true
+	if c.Web.ListenAddr == "" {
+		c.Web.ListenAddr = "127.0.0.1:8900"
+	}
 }

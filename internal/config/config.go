@@ -8,6 +8,7 @@ type Config struct {
 	Sites       []SiteConfig       `yaml:"sites"`
 	Library     LibraryConfig      `yaml:"library"`
 	Network     NetworkConfig      `yaml:"network"`
+	Web         WebConfig          `yaml:"web"`
 }
 
 type NodeConfig struct {
@@ -21,6 +22,12 @@ type NetworkConfig struct {
 	MaxQueryPeers   int      `yaml:"max_query_peers"`
 	ListenAddrs     []string `yaml:"listen_addrs"`
 	TrustedKeysPath string   `yaml:"trusted_keys_path"`
+}
+
+type WebConfig struct {
+	Enabled    bool   `yaml:"enabled"`
+	ListenAddr string `yaml:"listen_addr"`
+	Token      string `yaml:"token"`
 }
 
 type ScheduleConfig struct {
