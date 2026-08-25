@@ -204,9 +204,11 @@ func (a *App) record(ctx context.Context, r store.ReseedResult) {
 	}
 }
 
-func (a *App) Serve(ctx context.Context) error {
-	a.logger.Info("serve start", "interval", time.Duration(a.cfg.Schedule.Interval))
-	return a.RunOnce(ctx, false)
+func runServe(ctx context.Context, a *App, interval time.Duration, logger *slog.Logger, pass func(context.Context)) error {
+	logger.Info("serve loop start")
+	err := ServeLoop(ctx, pass, interval, logger)
+	logger.Info("serve stopped")
+	return err
 }
 
 func storePath() string {

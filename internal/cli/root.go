@@ -12,7 +12,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -72,14 +75,22 @@ func NewRootCmd() *cobra.Command {
 
 	serveCmd := &cobra.Command{
 		Use:   "serve",
-		Short: "run as resident daemon (scheduler ships in plan 5)",
+		Short: "run as resident daemon",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			app, cleanup, err := buildApp(cfgPath, false, cmd.OutOrStdout())
 			if err != nil {
 				return err
 			}
 			defer cleanup()
-			return app.Serve(context.Background())
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			interval := time.Duration(app.cfg.Schedule.Interval)
+			app.Logger().Info("serve starting", "interval", interval.String(), "network", app.cfg.Network.Enabled)
+			return runServe(ctx, app, interval, app.Logger(), func(c context.Context) {
+				if err := app.RunOnce(c, false); err != nil {
+					app.Logger().Warn("pass failed", "err", err)
+				}
+			})
 		},
 	}
 	root.AddCommand(serveCmd)

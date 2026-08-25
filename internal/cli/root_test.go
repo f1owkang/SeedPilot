@@ -167,25 +167,6 @@ func TestRunNoNetworkSkipsIdentityCreation(t *testing.T) {
 	}
 }
 
-func TestServeRunsPipelineOnce(t *testing.T) {
-	t.Setenv("SEEDPILOT_DB", filepath.Join(t.TempDir(), "sp.db"))
-	dir := t.TempDir()
-	var out bytes.Buffer
-	root := cli.NewRootCmd()
-	root.SetOut(&out)
-	root.SetArgs([]string{"--config", writeTempConfig(t, dir), "serve"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("serve: %v", err)
-	}
-	s := out.String()
-	if !strings.Contains(s, "downloaders=1") || !strings.Contains(s, "pushed=0") {
-		t.Fatalf("serve did not run pipeline: %q", s)
-	}
-	if !strings.Contains(s, "net_new=0") || !strings.Contains(s, "net_total=0") {
-		t.Fatalf("summary missing network counters: %q", s)
-	}
-}
-
 type fakeMatcher struct {
 	calls int
 	got   [][]byte
