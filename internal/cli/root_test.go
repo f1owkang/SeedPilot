@@ -2,6 +2,8 @@ package cli_test
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -31,5 +33,70 @@ func TestVersionOutputContainsCommit(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "(none)") {
 		t.Fatalf("commit missing in output: %q", out.String())
+	}
+}
+
+func writeTempConfig(t *testing.T, dir string) string {
+	t.Helper()
+	content := "node:\n  name: cli-test\nschedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: http://127.0.0.1:8080\n"
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestConfigValidateOk(t *testing.T) {
+	dir := t.TempDir()
+	var out, errOut bytes.Buffer
+	root := cli.NewRootCmd()
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs([]string{"--config", writeTempConfig(t, dir), "config", "validate"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("validate failed: %v (%s)", err, errOut.String())
+	}
+	if !strings.Contains(out.String(), "config ok") {
+		t.Fatalf("output = %q", out.String())
+	}
+}
+
+func TestConfigValidateFailureExitsWithError(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "bad.yaml")
+	os.WriteFile(bad, []byte("downloaders:\n  - type: nope\n    url: x\n"), 0o600)
+	root := cli.NewRootCmd()
+	root.SetArgs([]string{"--config", bad, "config", "validate"})
+	if err := root.Execute(); err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+func TestRunPipelineStubWritesSummary(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	root := cli.NewRootCmd()
+	root.SetOut(&out)
+	root.SetArgs([]string{"--config", writeTempConfig(t, dir), "run"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	s := out.String()
+	if !strings.Contains(s, "downloaders=1") || !strings.Contains(s, "selfcheck=pushed") {
+		t.Fatalf("summary incomplete: %q", s)
+	}
+}
+
+func TestServeStubRunsOnceAndExits(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	root := cli.NewRootCmd()
+	root.SetOut(&out)
+	root.SetArgs([]string{"--config", writeTempConfig(t, dir), "serve"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if !strings.Contains(out.String(), "selfcheck=pushed") {
+		t.Fatalf("serve did not run pipeline stub: %q", out.String())
 	}
 }
