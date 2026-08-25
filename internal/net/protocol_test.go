@@ -121,6 +121,50 @@ func TestProtocolEndToEnd(t *testing.T) {
 	}
 }
 
+func TestProtocolEndToEndSupportsTwentyByteHashes(t *testing.T) {
+	kp := mustKeyPair(t)
+	r := net.Record{
+		HashA: []byte("0123456789abcdef0123"),
+		HashB: []byte("fedcba98765432109876"),
+		Size:  7,
+		Title: "v1-only-release",
+	}
+	r.Sign(kp.Private)
+	sk, _ := net.NewServerKey(rand.Reader)
+	bk, _ := net.NewBlindingKey(rand.Reader)
+
+	echoes, err := net.HandleQueryPhase1(&net.QueryRequest{Elements: []net.Point{bk.Blind(r.HashA)}}, sk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := &net.PointList{}
+	for _, e := range echoes.Points {
+		u, err := bk.Unblind(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens.Points = append(tokens.Points, u)
+	}
+
+	resp, err := net.HandleQueryPhase2(tokens, sk, memResolver{[]net.Record{r}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, err := net.ExecuteQueryDecoded(context.Background(), tokens.Points, resp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 1 {
+		t.Fatalf("expected 1 decrypted record, got %d", len(recs))
+	}
+	if !bytes.Equal(recs[0].HashA, r.HashA) || !bytes.Equal(recs[0].HashB, r.HashB) {
+		t.Fatal("twenty-byte hashes corrupted over the wire")
+	}
+	if !recs[0].Verify(kp.Public) {
+		t.Fatal("decrypted record failed signature verification")
+	}
+}
+
 func TestRequestEncodeDecode(t *testing.T) {
 	bk, _ := net.NewBlindingKey(rand.Reader)
 	req := &net.QueryRequest{Elements: []net.Point{bk.Blind([]byte("x")), bk.Blind([]byte("y"))}}

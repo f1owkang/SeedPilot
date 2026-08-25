@@ -27,7 +27,7 @@ func NewProvider(node *Node, sk *ServerKey, resolver RecordResolver, trustedKeys
 
 func (p *Provider) Name() string { return "psi" }
 
-func (p *Provider) Match(ctx context.Context, infoHashes [][32]byte) ([]Record, error) {
+func (p *Provider) Match(ctx context.Context, infoHashes [][]byte) ([]Record, error) {
 	peers := p.connectedPeers()
 	if len(peers) == 0 {
 		return nil, nil
@@ -36,15 +36,10 @@ func (p *Provider) Match(ctx context.Context, infoHashes [][32]byte) ([]Record, 
 		sort.SliceStable(peers, func(i, j int) bool { return peers[i] < peers[j] })
 		peers = peers[:p.maxPeers]
 	}
-	raw := make([][]byte, 0, len(infoHashes))
-	for _, h := range infoHashes {
-		hb := h
-		raw = append(raw, hb[:])
-	}
-	seen := map[[64]byte]bool{}
+	seen := map[string]bool{}
 	var out []Record
 	for _, pid := range peers {
-		resp, tokens, err := p.node.QueryPeer(ctx, pid, raw)
+		resp, tokens, err := p.node.QueryPeer(ctx, pid, infoHashes)
 		if err != nil {
 			p.logger.Warn("psi query failed", "peer", shortID(pid), "err", err)
 			continue
@@ -58,7 +53,7 @@ func (p *Provider) Match(ctx context.Context, infoHashes [][32]byte) ([]Record, 
 			if !p.verifyAny(r) || r.Validate() != nil {
 				continue
 			}
-			key := pairKey(r.HashA, r.HashB)
+			key := string(r.HashA) + "\x00" + string(r.HashB)
 			if seen[key] {
 				continue
 			}
@@ -98,11 +93,4 @@ func shortID(pid peer.ID) string {
 		s = s[:12]
 	}
 	return s
-}
-
-func pairKey(a, b [32]byte) [64]byte {
-	var k [64]byte
-	copy(k[:32], a[:])
-	copy(k[32:], b[:])
-	return k
 }

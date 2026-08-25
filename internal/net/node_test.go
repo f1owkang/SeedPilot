@@ -96,7 +96,7 @@ func TestGossipPropagatesRecordBetweenNodes(t *testing.T) {
 	}
 	select {
 	case got := <-received:
-		if got.HashA != r.HashA || got.Title != r.Title {
+		if !bytes.Equal(got.HashA, r.HashA) || got.Title != r.Title {
 			t.Fatalf("record mismatch: %+v", got)
 		}
 	case <-time.After(15 * time.Second):

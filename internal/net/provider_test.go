@@ -10,12 +10,6 @@ import (
 	net "github.com/seedpilot/seedpilot/internal/net"
 )
 
-func arrayOf(slice []byte) [32]byte {
-	var out [32]byte
-	copy(out[:], slice)
-	return out
-}
-
 func TestProviderMatchesViaLiveNode(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -30,7 +24,7 @@ func TestProviderMatchesViaLiveNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := net.NewProvider(client, sk, memResolver{nil}, []ed25519.PublicKey{kp.Public}, 1, quietLogger())
-	hashes := [][32]byte{arrayOf(records[0].HashA[:]), arrayOf(records[1].HashB[:])}
+	hashes := [][]byte{records[0].HashA, records[1].HashB}
 	got, err := p.Match(ctx, hashes)
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +54,7 @@ func TestProviderRejectsUntrustedSignature(t *testing.T) {
 	}
 	rogue := mustKeyPair(t)
 	p := net.NewProvider(client, sk, memResolver{nil}, []ed25519.PublicKey{rogue.Public}, 1, quietLogger())
-	hashes := [][32]byte{arrayOf(records[0].HashA[:]), arrayOf(records[1].HashB[:])}
+	hashes := [][]byte{records[0].HashA, records[1].HashB}
 	got, err := p.Match(ctx, hashes)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +72,7 @@ func TestProviderNoPeersReturnsNil(t *testing.T) {
 	}
 	lonely := startNode(t, ctx, sk, memResolver{nil})
 	p := net.NewProvider(lonely, sk, memResolver{nil}, nil, 3, quietLogger())
-	got, err := p.Match(ctx, [][32]byte{{1}})
+	got, err := p.Match(ctx, [][]byte{{1}})
 	if err != nil || got != nil {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}

@@ -1,6 +1,7 @@
 package net
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/binary"
 	"errors"
@@ -9,15 +10,15 @@ import (
 )
 
 type Record struct {
-	HashA [32]byte
-	HashB [32]byte
+	HashA []byte
+	HashB []byte
 	Size  uint64
 	Title string
 	Sig   [64]byte
 }
 
 func (r Record) Canonical() []byte {
-	buf := make([]byte, 0, 8+len(r.Title)+96)
+	buf := make([]byte, 0, 24+len(r.Title)+len(r.HashA)+len(r.HashB))
 	buf = appendU32(buf, uint32(len(r.HashA)))
 	buf = append(buf, r.HashA[:]...)
 	buf = appendU32(buf, uint32(len(r.HashB)))
@@ -47,12 +48,11 @@ func (r Record) Verify(pub ed25519.PublicKey) bool {
 }
 
 func (r Record) Validate() error {
-	if r.HashA == r.HashB {
-		return errors.New("record hashes are equal")
+	if len(r.HashA) == 0 || len(r.HashB) == 0 {
+		return errors.New("record hashes must be non-empty")
 	}
-	var zero [32]byte
-	if r.HashA == zero && r.HashB == zero {
-		return errors.New("record hashes both empty")
+	if bytes.Equal(r.HashA, r.HashB) {
+		return errors.New("record hashes are equal")
 	}
 	return nil
 }

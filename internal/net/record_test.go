@@ -19,15 +19,18 @@ func mustKeyPair(t *testing.T) net.KeyPair {
 }
 
 func sampleRecord() net.Record {
-	var r net.Record
+	r := net.Record{
+		HashA: make([]byte, 32),
+		HashB: make([]byte, 32),
+		Size:  123456789,
+		Title: "Some.Release.2026.1080p-GROUP",
+	}
 	for i := range r.HashA {
 		r.HashA[i] = byte(i)
 	}
 	for i := range r.HashB {
 		r.HashB[i] = byte(255 - i)
 	}
-	r.Size = 123456789
-	r.Title = "Some.Release.2026.1080p-GROUP"
 	return r
 }
 
@@ -78,8 +81,42 @@ func TestValidate(t *testing.T) {
 	if err := same.Validate(); err == nil {
 		t.Fatal("equal hashes accepted")
 	}
-	var empty net.Record
-	if err := empty.Validate(); err == nil {
-		t.Fatal("all-zero hashes accepted")
+	noA := r
+	noA.HashA = nil
+	if err := noA.Validate(); err == nil {
+		t.Fatal("empty HashA accepted")
+	}
+	noB := r
+	noB.HashB = nil
+	if err := noB.Validate(); err == nil {
+		t.Fatal("empty HashB accepted")
+	}
+	v1 := net.Record{HashA: bytes.Repeat([]byte{0x11}, 20), HashB: bytes.Repeat([]byte{0x22}, 20)}
+	if err := v1.Validate(); err != nil {
+		t.Fatalf("twenty-byte hashes rejected: %v", err)
+	}
+}
+
+func TestVariableLengthHashesSurviveMarshalRoundTrip(t *testing.T) {
+	kp := mustKeyPair(t)
+	r := net.Record{
+		HashA: []byte("0123456789abcdef0123"),
+		HashB: bytes.Repeat([]byte{0xfe}, 64),
+		Size:  9,
+		Title: "v1.and.future.v2",
+	}
+	r.Sign(kp.Private)
+	got, err := net.UnmarshalRecord(r.Marshal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.HashA, r.HashA) || !bytes.Equal(got.HashB, r.HashB) {
+		t.Fatal("hash mismatch after round trip")
+	}
+	if got.Size != r.Size || got.Title != r.Title {
+		t.Fatal("fields corrupted in round trip")
+	}
+	if !got.Verify(kp.Public) {
+		t.Fatal("signature invalid after round trip")
 	}
 }

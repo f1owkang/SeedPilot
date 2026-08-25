@@ -136,11 +136,11 @@ func DecodeCanonical(src []byte) (Record, error) {
 	if err != nil {
 		return r, err
 	}
-	if len(fa) != 32 || len(fb) != 32 || len(fs) != 8 {
-		return r, fmt.Errorf("canonical field length mismatch")
+	if len(fs) != 8 {
+		return r, fmt.Errorf("canonical size field length mismatch")
 	}
-	copy(r.HashA[:], fa)
-	copy(r.HashB[:], fb)
+	r.HashA = fa
+	r.HashB = fb
 	r.Size = le64(fs)
 	r.Title = string(ft)
 	if off != len(src) {
