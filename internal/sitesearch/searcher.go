@@ -50,7 +50,7 @@ func (s *nexusSearcher) Name() string { return s.cfg.Name }
 
 var (
 	detailsRe = regexp.MustCompile(`details\.php\?id=(\d+)`)
-	titleRe   = regexp.MustCompile(`<a href="details\.php\?id=\d+"[^>]*>(?:<[^/>][^>]*>)*([^<]+)(?:</[^>]+>)*</a>`)
+	titleRe   = regexp.MustCompile(`<a href="details\.php\?id=(\d+)"[^>]*>(?:<[^>]+>)?([^<]+)`)
 	sizeRe    = regexp.MustCompile(`(?i)([\d.]+)\s*(TiB|GiB|MiB|KiB|TB|GB|MB|KB|B)`)
 )
 
@@ -62,13 +62,13 @@ func (s *nexusSearcher) Search(ctx context.Context, title string) ([]SearchResul
 	}
 	var out []SearchResult
 	for _, chunk := range splitRows(string(body)) {
-		idMatch := detailsRe.FindStringSubmatch(chunk)
-		titleMatch := titleRe.FindStringSubmatch(chunk)
-		if idMatch == nil || titleMatch == nil {
+		m := titleRe.FindStringSubmatch(chunk)
+		if m == nil {
 			continue
 		}
-		titleIdx := strings.Index(chunk, titleMatch[0])
-		sizeMatch := sizeRe.FindStringSubmatch(chunk[titleIdx+len(titleMatch[0]):])
+		id, title := m[1], m[2]
+		sizeIdx := strings.Index(chunk, m[0]) + len(m[0])
+		sizeMatch := sizeRe.FindStringSubmatch(chunk[sizeIdx:])
 		if sizeMatch == nil {
 			continue
 		}
@@ -76,7 +76,7 @@ func (s *nexusSearcher) Search(ctx context.Context, title string) ([]SearchResul
 		if err != nil {
 			continue
 		}
-		out = append(out, SearchResult{ID: idMatch[1], Title: titleMatch[1], Size: size})
+		out = append(out, SearchResult{ID: id, Title: title, Size: size})
 	}
 	return out, nil
 }
@@ -88,7 +88,7 @@ func splitRows(page string) []string {
 		if i := strings.Index(r, "</tr>"); i >= 0 {
 			r = r[:i]
 		}
-		if strings.Contains(r, "details.php?id=") {
+		if detailsRe.MatchString(r) {
 			out = append(out, r)
 		}
 	}

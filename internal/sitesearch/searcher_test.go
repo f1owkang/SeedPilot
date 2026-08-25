@@ -80,6 +80,20 @@ func TestSearcherParsesRows(t *testing.T) {
 	}
 }
 
+func TestSearcherUsesAnchorIDNotFirstIdInRow(t *testing.T) {
+	t.Setenv("TEST_SITE_COOKIE", "uid=1; pass=abc")
+	hostile := `<table><tr><td><img src="pic/details.php?id=555.png"><a href="details.php?id=42">Real.Title</a></td><td>10MB</td></tr></table>`
+	cfg, _ := newTestSite(t, hostile, "")
+	s, _ := sitesearch.NewSearcher(cfg, nil)
+	got, err := s.Search(context.Background(), "real")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "42" || got[0].Title != "Real.Title" || got[0].Size != 10000000 {
+		t.Fatalf("results = %+v", got)
+	}
+}
+
 func TestSearcherDownload(t *testing.T) {
 	t.Setenv("TEST_SITE_COOKIE", "uid=1; pass=abc")
 	raw := "TORRENT-BYTES"
