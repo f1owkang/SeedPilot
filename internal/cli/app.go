@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/seedpilot/seedpilot/internal/config"
+	"github.com/seedpilot/seedpilot/internal/downloader"
 	"github.com/seedpilot/seedpilot/internal/logging"
+	"github.com/seedpilot/seedpilot/internal/reseed"
 	"github.com/seedpilot/seedpilot/internal/store"
 )
 
@@ -39,23 +41,41 @@ func (a *App) Logger() *slog.Logger { return a.logger }
 
 func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 	a.logger.Info("pipeline start", "mode", "once", "no_network", noNetwork)
-	selfCheck := store.ReseedResult{
-		InfoHash: "00000000000000000000000000000000",
-		Source:   store.SourceLocal,
-		Status:   store.StatusPushed,
-		Message:  "pipeline selfcheck",
+	counts := map[string]int{}
+	for i, dc := range a.cfg.Downloaders {
+		client, err := downloader.New(dc)
+		if err != nil {
+			a.logger.Warn("downloader unavailable", "index", i, "type", dc.Type, "url", dc.URL, "err", err)
+			counts["failed"]++
+			a.record(ctx, store.ReseedResult{Source: store.SourceLocal, Status: store.StatusFailed,
+				Message: fmt.Sprintf("downloader[%d] %s: %v", i, dc.URL, err)})
+			continue
+		}
+		engine := reseed.New(client, a.cfg.Library.WatchDirs, a.cfg.Library.DataRoot, a.logger)
+		results, err := engine.Run(ctx)
+		if err != nil {
+			a.logger.Warn("engine run failed", "index", i, "url", dc.URL, "err", err)
+			counts["failed"]++
+			a.record(ctx, store.ReseedResult{Source: store.SourceLocal, Status: store.StatusFailed,
+				Message: fmt.Sprintf("engine[%d] %s: %v", i, dc.URL, err)})
+			continue
+		}
+		for _, r := range results {
+			counts[r.Status]++
+			a.record(ctx, store.ReseedResult{InfoHash: r.InfoHash, Source: store.SourceLocal,
+				Title: r.Name, SizeBytes: r.Size, Status: r.Status, Message: r.Message})
+		}
 	}
-	if err := a.store.UpsertResult(ctx, selfCheck); err != nil {
-		return fmt.Errorf("selfcheck upsert: %w", err)
-	}
-	counts, err := a.store.CountByStatus(ctx)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(a.out, "run summary: downloaders=%d sites=%d pushed=%d selfcheck=%s\n",
-		len(a.cfg.Downloaders), len(a.cfg.Sites), counts[store.StatusPushed], "pushed")
+	fmt.Fprintf(a.out, "run summary: downloaders=%d sites=%d pushed=%d failed=%d skipped=%d\n",
+		len(a.cfg.Downloaders), len(a.cfg.Sites), counts["pushed"], counts["failed"], counts["skipped"])
 	a.logger.Info("pipeline done")
 	return nil
+}
+
+func (a *App) record(ctx context.Context, r store.ReseedResult) {
+	if err := a.store.UpsertResult(ctx, r); err != nil {
+		a.logger.Warn("record result failed", "err", err)
+	}
 }
 
 func (a *App) Serve(ctx context.Context) error {

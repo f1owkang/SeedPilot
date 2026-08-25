@@ -72,7 +72,7 @@ func TestConfigValidateFailureExitsWithError(t *testing.T) {
 	}
 }
 
-func TestRunPipelineStubWritesSummary(t *testing.T) {
+func TestRunReportsPipelineSummary(t *testing.T) {
 	t.Setenv("SEEDPILOT_DB", filepath.Join(t.TempDir(), "sp.db"))
 	dir := t.TempDir()
 	var out bytes.Buffer
@@ -83,12 +83,33 @@ func TestRunPipelineStubWritesSummary(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 	s := out.String()
-	if !strings.Contains(s, "downloaders=1") || !strings.Contains(s, "selfcheck=pushed") {
+	if !strings.Contains(s, "downloaders=1") || !strings.Contains(s, "pushed=0") {
 		t.Fatalf("summary incomplete: %q", s)
 	}
 }
 
-func TestServeStubRunsOnceAndExits(t *testing.T) {
+func TestRunSummarizesCountsAcrossDownloaders(t *testing.T) {
+	t.Setenv("SEEDPILOT_DB", filepath.Join(t.TempDir(), "sp.db"))
+	dir := t.TempDir()
+	content := "schedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: http://127.0.0.1:8080\n  - type: transmission\n    url: http://127.0.0.1:9091\n"
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	root := cli.NewRootCmd()
+	root.SetOut(&out)
+	root.SetArgs([]string{"--config", path, "run"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	s := out.String()
+	if !strings.Contains(s, "downloaders=2") || !strings.Contains(s, "failed=2") {
+		t.Fatalf("summary incomplete: %q", s)
+	}
+}
+
+func TestServeRunsPipelineOnce(t *testing.T) {
 	t.Setenv("SEEDPILOT_DB", filepath.Join(t.TempDir(), "sp.db"))
 	dir := t.TempDir()
 	var out bytes.Buffer
@@ -98,7 +119,8 @@ func TestServeStubRunsOnceAndExits(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatalf("serve: %v", err)
 	}
-	if !strings.Contains(out.String(), "selfcheck=pushed") {
-		t.Fatalf("serve did not run pipeline stub: %q", out.String())
+	s := out.String()
+	if !strings.Contains(s, "downloaders=1") || !strings.Contains(s, "pushed=0") {
+		t.Fatalf("serve did not run pipeline: %q", s)
 	}
 }
