@@ -2,6 +2,8 @@ package cli_test
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,9 +38,18 @@ func TestVersionOutputContainsCommit(t *testing.T) {
 	}
 }
 
+func deadDownloaderServer(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 func writeTempConfig(t *testing.T, dir string) string {
 	t.Helper()
-	content := "node:\n  name: cli-test\nschedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: http://127.0.0.1:8080\n"
+	content := "node:\n  name: cli-test\nschedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: " + deadDownloaderServer(t) + "\n"
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
@@ -91,7 +102,9 @@ func TestRunReportsPipelineSummary(t *testing.T) {
 func TestRunSummarizesCountsAcrossDownloaders(t *testing.T) {
 	t.Setenv("SEEDPILOT_DB", filepath.Join(t.TempDir(), "sp.db"))
 	dir := t.TempDir()
-	content := "schedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: http://127.0.0.1:8080\n  - type: transmission\n    url: http://127.0.0.1:9091\n"
+	urlA := deadDownloaderServer(t)
+	urlB := deadDownloaderServer(t)
+	content := "schedule:\n  interval: 1h\ndownloaders:\n  - type: qbittorrent\n    url: " + urlA + "\n  - type: transmission\n    url: " + urlB + "\n"
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
