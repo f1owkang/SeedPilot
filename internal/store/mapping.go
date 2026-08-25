@@ -6,12 +6,12 @@ import (
 )
 
 type MappingRecord struct {
-	HashA     string
-	HashB     string
-	SizeBytes int64
-	Title     string
-	Sig       []byte
-	FirstSeen time.Time
+	HashA     string    `json:"hash_a"`
+	HashB     string    `json:"hash_b"`
+	SizeBytes int64     `json:"size_bytes"`
+	Title     string    `json:"title"`
+	Sig       []byte    `json:"sig"`
+	FirstSeen time.Time `json:"first_seen"`
 }
 
 func (s *Store) UpsertMapping(ctx context.Context, m MappingRecord) (bool, error) {

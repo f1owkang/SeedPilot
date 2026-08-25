@@ -16,14 +16,14 @@ const (
 )
 
 type ReseedResult struct {
-	InfoHash    string
-	Source      string
-	MatchedHash string
-	Title       string
-	SizeBytes   int64
-	Status      string
-	Message     string
-	CreatedAt   time.Time
+	InfoHash    string    `json:"info_hash"`
+	Source      string    `json:"source"`
+	MatchedHash string    `json:"matched_hash"`
+	Title       string    `json:"title"`
+	SizeBytes   int64     `json:"size_bytes"`
+	Status      string    `json:"status"`
+	Message     string    `json:"message"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 func (s *Store) UpsertResult(ctx context.Context, r ReseedResult) error {

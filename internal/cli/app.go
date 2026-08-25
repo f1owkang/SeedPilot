@@ -17,6 +17,7 @@ import (
 	"github.com/seedpilot/seedpilot/internal/net"
 	"github.com/seedpilot/seedpilot/internal/reseed"
 	"github.com/seedpilot/seedpilot/internal/store"
+	"github.com/seedpilot/seedpilot/internal/web"
 )
 
 type Matcher interface {
@@ -61,14 +62,7 @@ func (a *App) CfgPath() string      { return a.cfgPath }
 func (a *App) Store() *store.Store  { return a.store }
 func (a *App) Logger() *slog.Logger { return a.logger }
 
-type Snapshot struct {
-	Pushed   int
-	Failed   int
-	Skipped  int
-	NetNew   int
-	NetTotal int
-	LastRun  time.Time
-}
+type Snapshot = web.Snapshot
 
 const recentLimitCap = 200
 

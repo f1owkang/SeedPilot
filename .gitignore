@@ -2,3 +2,5 @@
 docs/superpowers/
 *.db
 opencode/
+internal/web/dist/*
+!internal/web/dist/index.html
