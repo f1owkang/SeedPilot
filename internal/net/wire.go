@@ -66,6 +66,9 @@ func DecodeQueryResponse(src []byte) (*QueryResponse, error) {
 	if err != nil {
 		return nil, err
 	}
+	if gn > maxElements {
+		return nil, fmt.Errorf("too many groups: %d", gn)
+	}
 	resp := &QueryResponse{}
 	for i := uint32(0); i < gn; i++ {
 		if off+pointLen > len(src) {
@@ -79,6 +82,9 @@ func DecodeQueryResponse(src []byte) (*QueryResponse, error) {
 			return nil, err
 		}
 		off = noff
+		if bn > maxElements {
+			return nil, fmt.Errorf("too many blobs in group: %d", bn)
+		}
 		group := MatchedGroup{Echo: echo, Payload: make([][]byte, 0, bn)}
 		for j := uint32(0); j < bn; j++ {
 			var blob []byte
