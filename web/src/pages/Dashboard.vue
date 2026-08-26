@@ -1,0 +1,89 @@
+<script setup>
+import { ref, h, onMounted, onUnmounted } from 'vue'
+import { useMessage } from 'naive-ui'
+import { NGrid, NGridItem, NCard, NStatistic, NButton, NDataTable, NTag } from 'naive-ui'
+import { request } from '../api.js'
+
+const message = useMessage()
+const status = ref({ pushed: 0, failed: 0, skipped: 0, net_new: 0, net_total: 0, last_run: '' })
+const results = ref([])
+const running = ref(false)
+
+const stats = [
+  { key: 'pushed', label: '推送成功' },
+  { key: 'failed', label: '失败' },
+  { key: 'skipped', label: '跳过' },
+  { key: 'net_new', label: '新增节点' },
+  { key: 'net_total', label: '节点总数' }
+]
+
+function fmt(s) {
+  return s ? new Date(s).toLocaleString() : '-'
+}
+
+function tagType(s) {
+  if (s === 'pushed') return 'success'
+  if (s === 'failed') return 'error'
+  return 'warning'
+}
+
+const columns = [
+  { title: '标题', key: 'title', ellipsis: { tooltip: true } },
+  {
+    title: '状态',
+    key: 'status',
+    width: 100,
+    render: (row) =>
+      h(NTag, { type: tagType(row.status), size: 'small', bordered: false }, { default: () => row.status })
+  },
+  { title: '消息', key: 'message', ellipsis: { tooltip: true } },
+  { title: '时间', key: 'created_at', width: 180, render: (row) => fmt(row.created_at) }
+]
+
+async function refresh() {
+  try {
+    status.value = await request('/status')
+    const r = await request('/results?limit=50')
+    results.value = r.results || []
+  } catch {}
+}
+
+let timer = null
+onMounted(() => {
+  refresh()
+  timer = setInterval(refresh, 10000)
+})
+onUnmounted(() => clearInterval(timer))
+
+async function run() {
+  running.value = true
+  try {
+    await request('/run', { method: 'POST' })
+    message.success('已触发辅种任务')
+    setTimeout(refresh, 2000)
+  } catch (e) {
+    message.error(e.message)
+  } finally {
+    running.value = false
+  }
+}
+</script>
+
+<template>
+  <div>
+    <n-card title="运行概览" style="margin-bottom: 16px">
+      <template #header-extra>
+        <n-button type="primary" :loading="running" @click="run">立即辅种</n-button>
+      </template>
+      <n-grid cols="2 s:3 m:5" responsive="screen" :x-gap="12">
+        <n-grid-item v-for="s in stats" :key="s.key">
+          <n-statistic :label="s.label" :value="status[s.key]" />
+        </n-grid-item>
+      </n-grid>
+      <p style="color: #999; margin: 12px 0 0">上次运行：{{ fmt(status.last_run) }}</p>
+    </n-card>
+    <n-card title="最近结果">
+      <n-data-table :columns="columns" :data="results" :bordered="false" size="small" />
+    </n-card>
+  </div>
+</template>

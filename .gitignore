@@ -4,3 +4,5 @@ docs/superpowers/
 opencode/
 internal/web/dist/*
 !internal/web/dist/index.html
+seedpilot.key
+*.key
