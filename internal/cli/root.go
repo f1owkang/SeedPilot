@@ -84,8 +84,9 @@ func NewRootCmd() *cobra.Command {
 			defer cleanup()
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			interval := time.Duration(app.cfg.Schedule.Interval)
-			app.Logger().Info("serve starting", "interval", interval.String(), "network", app.cfg.Network.Enabled)
+			cfg := app.Cfg()
+			interval := time.Duration(cfg.Schedule.Interval)
+			app.Logger().Info("serve starting", "interval", interval.String(), "network", cfg.Network.Enabled)
 			return runServe(ctx, app, interval, app.Logger(), func(c context.Context) {
 				if err := app.RunOnce(c, false); err != nil {
 					app.Logger().Warn("pass failed", "err", err)

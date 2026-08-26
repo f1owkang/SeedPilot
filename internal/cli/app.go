@@ -35,6 +35,8 @@ type App struct {
 	acquirer *reseed.Acquirer
 	out      io.Writer
 	passMu   sync.Mutex
+	cfgMu    sync.Mutex
+	acqMu    sync.Mutex
 }
 
 func NewApp(cfg *config.Config, cfgPath string) (*App, error) {
@@ -52,13 +54,28 @@ func NewAppWithComponents(cfg *config.Config, cfgPath string, logger *slog.Logge
 
 func (a *App) SetMatcher(m Matcher) { a.matcher = m }
 
-func (a *App) SetAcquirer(aq *reseed.Acquirer) { a.acquirer = aq }
+func (a *App) SetAcquirer(aq *reseed.Acquirer) {
+	a.acqMu.Lock()
+	defer a.acqMu.Unlock()
+	a.acquirer = aq
+}
 
 func (a *App) Close() error {
 	return a.store.Close()
 }
 
-func (a *App) Cfg() *config.Config  { return a.cfg }
+func (a *App) Cfg() *config.Config {
+	a.cfgMu.Lock()
+	defer a.cfgMu.Unlock()
+	return a.cfg
+}
+
+func (a *App) currentAcquirer() *reseed.Acquirer {
+	a.acqMu.Lock()
+	defer a.acqMu.Unlock()
+	return a.acquirer
+}
+
 func (a *App) CfgPath() string      { return a.cfgPath }
 func (a *App) Store() *store.Store  { return a.store }
 func (a *App) Logger() *slog.Logger { return a.logger }
@@ -155,7 +172,10 @@ func (a *App) TestSite(ctx context.Context, s web.SiteTest) web.TestResult {
 }
 
 func (a *App) ApplyWizard(w web.WizardPayload) error {
-	a.cfg.Downloaders = []config.DownloaderConfig{{
+	a.cfgMu.Lock()
+	next := *a.cfg
+	a.cfgMu.Unlock()
+	next.Downloaders = []config.DownloaderConfig{{
 		Type:          w.Downloader.Type,
 		URL:           w.Downloader.URL,
 		Username:      w.Downloader.Username,
@@ -171,25 +191,28 @@ func (a *App) ApplyWizard(w web.WizardPayload) error {
 			DownloadPath: s.DownloadPath,
 		})
 	}
-	a.cfg.Sites = sites
+	next.Sites = sites
 	if w.IntervalMinutes > 0 {
-		a.cfg.Schedule.Interval = config.Duration(time.Duration(w.IntervalMinutes) * time.Minute)
+		next.Schedule.Interval = config.Duration(time.Duration(w.IntervalMinutes) * time.Minute)
 	}
 	if w.DataRoot != "" {
-		a.cfg.Library.DataRoot = w.DataRoot
+		next.Library.DataRoot = w.DataRoot
 	}
-	if err := a.cfg.Validate(); err != nil {
+	if err := next.Validate(); err != nil {
 		return fmt.Errorf("wizard config invalid: %w", err)
 	}
-	if err := config.Save(a.CfgPath(), a.cfg); err != nil {
+	if err := config.Save(a.cfgPath, &next); err != nil {
 		return fmt.Errorf("save config: %w", err)
 	}
+	a.cfgMu.Lock()
+	a.cfg = &next
+	a.cfgMu.Unlock()
 	a.reloadAcquirer()
 	return nil
 }
 
 func (a *App) reloadAcquirer() {
-	a.SetAcquirer(buildAcquirer(a.cfg, a.logger))
+	a.SetAcquirer(buildAcquirer(a.Cfg(), a.logger))
 }
 
 type downloaderHandle struct {
@@ -204,12 +227,13 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 		return nil
 	}
 	defer a.passMu.Unlock()
+	cfg := a.Cfg()
 	a.logger.Info("pipeline start", "mode", "once", "no_network", noNetwork)
 	counts := map[string]int{}
 	hashSeen := map[string]bool{}
 	var allHashes [][]byte
 	var liveClients []downloaderHandle
-	for i, dc := range a.cfg.Downloaders {
+	for i, dc := range cfg.Downloaders {
 		client, err := downloader.New(dc)
 		if err != nil {
 			a.logger.Warn("downloader unavailable", "index", i, "type", dc.Type, "url", dc.URL, "err", err)
@@ -238,7 +262,7 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 				}
 			}
 		}
-		engine := reseed.New(h.cl, a.cfg.Library.WatchDirs, a.cfg.Library.DataRoot, a.logger)
+		engine := reseed.New(h.cl, cfg.Library.WatchDirs, cfg.Library.DataRoot, a.logger)
 		results, err := engine.Run(ctx)
 		if err != nil {
 			a.logger.Warn("engine run failed", "index", h.index, "url", h.cfg.URL, "err", err)
@@ -253,7 +277,7 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 				Title: r.Name, SizeBytes: r.Size, Status: r.Status, Message: r.Message})
 		}
 	}
-	netNew, acquired := a.runNetworkPhase(ctx, noNetwork, allHashes, liveClients)
+	netNew, acquired := a.runNetworkPhase(ctx, noNetwork, allHashes, liveClients, cfg)
 	netTotal := 0
 	if n, err := a.store.CountMappings(ctx); err != nil {
 		a.logger.Warn("count mappings failed", "err", err)
@@ -261,17 +285,17 @@ func (a *App) RunOnce(ctx context.Context, noNetwork bool) error {
 		netTotal = n
 	}
 	fmt.Fprintf(a.out, "run summary: downloaders=%d sites=%d pushed=%d failed=%d skipped=%d net_new=%d net_total=%d acquired=%d\n",
-		len(a.cfg.Downloaders), len(a.cfg.Sites), counts["pushed"], counts["failed"], counts["skipped"], netNew, netTotal, acquired)
+		len(cfg.Downloaders), len(cfg.Sites), counts["pushed"], counts["failed"], counts["skipped"], netNew, netTotal, acquired)
 	a.logger.Info("pipeline done")
 	return nil
 }
 
-func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][]byte, clients []downloaderHandle) (int, int) {
+func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][]byte, clients []downloaderHandle, cfg *config.Config) (int, int) {
 	netNew, acquired := 0, 0
 	if noNetwork || a.matcher == nil {
 		return 0, 0
 	}
-	if len(allHashes) == 0 && len(a.cfg.Sites) == 0 {
+	if len(allHashes) == 0 && len(cfg.Sites) == 0 {
 		return 0, 0
 	}
 	recs, err := a.matcher.Match(ctx, allHashes)
@@ -291,16 +315,17 @@ func (a *App) runNetworkPhase(ctx context.Context, noNetwork bool, allHashes [][
 			newRecords = append(newRecords, r)
 		}
 	}
-	if !noNetwork && a.acquirer != nil && len(a.cfg.Sites) > 0 && len(newRecords) > 0 && len(clients) > 0 {
-		acquired = a.acquireRecords(ctx, newRecords, clients)
+	acq := a.currentAcquirer()
+	if !noNetwork && acq != nil && len(cfg.Sites) > 0 && len(newRecords) > 0 && len(clients) > 0 {
+		acquired = a.acquireRecords(ctx, newRecords, clients, acq, cfg)
 	}
 	return netNew, acquired
 }
 
-func (a *App) acquireRecords(ctx context.Context, recs []net.Record, clients []downloaderHandle) int {
+func (a *App) acquireRecords(ctx context.Context, recs []net.Record, clients []downloaderHandle, acq *reseed.Acquirer, cfg *config.Config) int {
 	acquired := 0
 	for _, rec := range recs {
-		fetched, err := a.acquirer.Fetch(ctx, rec)
+		fetched, err := acq.Fetch(ctx, rec)
 		if err != nil {
 			a.logger.Warn("acquire failed", "title", rec.Title, "err", err)
 			continue
@@ -308,7 +333,7 @@ func (a *App) acquireRecords(ctx context.Context, recs []net.Record, clients []d
 		pushedAny := false
 		note := ""
 		for _, h := range clients {
-			status, pnote, perr := reseed.PrepareAndPush(ctx, h.cl, fetched.Raw, fetched.Name, a.cfg.Library.DataRoot, a.logger)
+			status, pnote, perr := reseed.PrepareAndPush(ctx, h.cl, fetched.Raw, fetched.Name, cfg.Library.DataRoot, a.logger)
 			if perr == nil && (status == "pushed" || status == "pushed-unverified") {
 				pushedAny = true
 				note = pnote

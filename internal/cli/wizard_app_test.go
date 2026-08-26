@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -142,6 +143,74 @@ func wizardTestConfig(path string) (*config.Config, error) {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func newWizardApp(t *testing.T) (*App, string) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	base, err := wizardTestConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(dir, "sp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return NewAppWithComponents(base, path, discardLogger(), st, nil, nil), path
+}
+
+func TestApplyWizardFailureLeavesMemoryClean(t *testing.T) {
+	app, path := newWizardApp(t)
+	bad := web.WizardPayload{Downloader: web.DownloaderTest{Type: "nope"}, IntervalMinutes: 60}
+	if err := app.ApplyWizard(bad); err == nil {
+		t.Fatal("expected validate failure")
+	}
+	if got := app.Cfg().Downloaders[0].Type; got != "qbittorrent" {
+		t.Fatalf("in-memory cfg poisoned: %q", got)
+	}
+	after, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Downloaders[0].Type != "qbittorrent" {
+		t.Fatalf("disk cfg diverged: %q", after.Downloaders[0].Type)
+	}
+}
+
+func TestCfgSwapRaceSmoke(t *testing.T) {
+	app, _ := newWizardApp(t)
+	var wg sync.WaitGroup
+	stop := make(chan struct{})
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				cfg := app.Cfg()
+				if len(cfg.Downloaders) > 0 && cfg.Downloaders[0].Type == "" {
+					t.Error("observed torn config state")
+					return
+				}
+				_ = app.Snapshot()
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			_ = app.ApplyWizard(web.WizardPayload{
+				Downloader:      web.DownloaderTest{Type: "qbittorrent", URL: "http://x"},
+				IntervalMinutes: 60,
+			})
+		}
+	}()
+	close(stop)
+	wg.Wait()
 }
 
 func TestApplyWizardPersistsPlainSecretsAndHotReloads(t *testing.T) {
