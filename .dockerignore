@@ -1,0 +1,15 @@
+# VCS / CI metadata
+.git
+.gitignore
+
+# Host-side build junk never needed inside layers
+*.exe
+internal/web/dist/
+
+# Frontend deps rebuilt by npm ci in-stage
+web/node_modules/
+
+# Docs / tooling / agent workspace not part of the image
+docs/
+opencode/
+.superpowers/
