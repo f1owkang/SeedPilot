@@ -21,6 +21,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Push multiarch image
         uses: docker/build-push-action@v6
         with:
@@ -33,6 +39,8 @@ jobs:
           tags: |
             ghcr.io/f1owkang/seedpilot:${{ github.ref_name }}
             ghcr.io/f1owkang/seedpilot:latest
+            f1owka0g/seedpilot:${{ github.ref_name }}
+            f1owka0g/seedpilot:latest
 
   binaries:
     runs-on: ubuntu-latest

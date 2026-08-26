@@ -1,28 +1,77 @@
-# SeedPilot
+<div align="center">
 
-SeedPilot 是一个去中心化的 PT 自动补种工具：扫描本地做种库，自动发现缺失的种子，并通过站点搜索与 P2P 网络匹配获取种子文件后推回下载器做种。
+# 🌱 SeedPilot
 
-> **状态：公测（Beta）**。功能可用但仍处于早期阶段，配置格式与行为可能随版本调整。请勿在生产环境中无人值守运行，使用前请完整阅读本文档。
+**去中心化的 PT 自动辅种工具 —— 让同一资源在你的多个私人站点之间自动互通做种**
 
-## 特性
+[![Release](https://img.shields.io/github/v/release/f1owkang/SeedPilot?style=flat-square&label=Release&color=blue)](https://github.com/f1owkang/SeedPilot/releases)
+[![Downloads](https://img.shields.io/github/downloads/f1owkang/SeedPilot/total?style=flat-square&label=Downloads&color=green)](https://github.com/f1owkang/SeedPilot/releases)
+[![Docker Pulls](https://img.shields.io/docker/pulls/f1owka0g/seedpilot?style=flat-square&label=Docker%20Pulls&color=teal)](https://hub.docker.com/r/f1owka0g/seedpilot)
+[![CI](https://img.shields.io/github/actions/workflow/status/f1owkang/SeedPilot/ci.yml?style=flat-square&label=CI&branch=main)](https://github.com/f1owkang/SeedPilot/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/f1owkang/SeedPilot?style=flat-square&color=orange)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/f1owkang/SeedPilot?style=flat-square)](https://github.com/f1owkang/SeedPilot/stargazers)
 
-- **本地库扫描**：监控做种目录，识别缺失/不完整的种子并自动补齐。
-- **站点搜索**：支持 NexusPHP 模板站点（自定义搜索路径与下载路径模板），凭 Cookie 检索并下载种子。
-- **去中心化匹配**：基于 libp2p 的 P2P 网络（gossipsub 广播 + PSI 隐私集合求交），节点间仅交换哈希映射记录，不上传 Cookie 等敏感信息；节点身份由自动创建的 `seedpilot.key` 标识。
-- **下载器对接**：支持 qBittorrent 与 Transmission 的 Web API。
-- **Web 管理界面**：单二进制内嵌 UI（默认端口 8900），含首次配置向导、仪表盘与设置页。
-- **定时调度**：按 `schedule.interval`（默认 6 小时）周期执行补种。
+[快速开始](#-快速开始) · [首次配置](#-首次配置) · [功能特性](#-功能特性) · [工作原理](#-工作原理) · [开发构建](#-开发构建)
 
-## 快速开始
+> [!WARNING]
+> **本项目处于公测早期阶段。**<br>
+> PT 站点规则各异，自动辅种行为请自行确认符合所属站点条款；因使用本工具导致的账号处罚风险自负。建议先在小范围种子上试运行。
+
+</div>
+
+---
+
+## 📖 简介
+
+传统辅种工具依赖中央服务器做跨站资源匹配，且界面老旧、配置繁琐。SeedPilot 的三个不同点：
+
+- **去中心化匹配**：节点之间直接交换资源映射，无单点、不依赖任何中央服务器的存续
+- **隐私优先**：采用 ECDH-PSI 隐私集合求交协议——查询时其他节点只知道"命中了几条"，永远不知道你的完整种子库构成
+- **最小用户心智**：五分钟从安装到自动辅种；所有配置有智能默认值；界面先给结论、细节折叠
+
+单二进制分发，内置 Web 管理界面，支持 qBittorrent 与 Transmission。
+
+## ✨ 功能特性
+
+| 特性 | 说明 |
+| :-- | :-- |
+| 🔍 跨站资源发现 | 基于 P-256 盲化的 PSI 查询协议，节点间隐私交换 `hash ↔ hash` 映射 |
+| 🤖 全自动闭环 | 匹配 → 站点检索取种 → info_hash 校验 → 推送下载器 → 状态探测，全程无人值守 |
+| 🔗 多下载器 | qBittorrent（WebUI API v2）与 Transmission（RPC），可同时挂载多个实例 |
+| 🖥️ 内置 Web UI | 三步向导、仪表盘、任务详情展开、设置热更新，令牌登录 |
+| 🛡️ 结构性隐私 | 本地种子库零明文外泄；映射记录不含站点名与用户信息，全部节点签名 |
+| 📦 单二进制 | Go 编译 + 前端 embed，一个文件跑起来；多架构 Docker 镜像同步发布 |
+
+## 🚀 快速开始
 
 ### 方式一：Docker Compose（推荐）
 
-仓库根目录的 `docker-compose.yml`：
+<details>
+<summary><b>前置准备：创建数据目录与初始配置</b></summary>
+
+```bash
+mkdir -p ./data
+cat > ./data/config.yaml <<'EOF'
+schedule:
+  interval: 6h
+downloaders:
+  - type: qbittorrent
+    url: http://127.0.0.1:8080
+web:
+  listen_addr: 0.0.0.0:8900
+EOF
+```
+
+> [!IMPORTANT]
+> 容器内 `127.0.0.1` 指容器自身——若下载器运行在宿主机，请把 URL 改为 `http://host.docker.internal:8080`（Docker Desktop）或宿主局域网 IP。
+
+</details>
 
 ```yaml
+# docker-compose.yml
 services:
   seedpilot:
-    image: ghcr.io/f1owkang/seedpilot:latest
+    image: f1owka0g/seedpilot:v0.1.0
     container_name: seedpilot
     restart: unless-stopped
     ports:
@@ -33,106 +82,118 @@ services:
       - SEEDPILOT_DB=/data/seedpilot.db
 ```
 
-**首次启动前必须先准备配置文件**：SeedPilot 启动时会读取 `--config` 指定的 YAML（容器内为 `/data/config.yaml`），文件不存在或缺少下载器配置时进程会直接退出。请在挂载目录中创建最小配置 `./data/config.yaml`：
-
-```yaml
-downloaders:
-  - type: qbittorrent        # 或 transmission
-    url: http://192.168.1.10:8080/
-    username: admin
-    password: your-password
-web:
-  listen_addr: 0.0.0.0:8900  # 容器内必须监听 0.0.0.0，否则端口映射后无法访问
-```
-
-注意两点：
-
-- 容器内访问宿主机/局域网服务时不要写 `127.0.0.1`，请使用宿主机局域网 IP（如上例）。
-- 数据库、令牌文件、节点身份文件均落在 `/data`（对应宿主机 `./data`）。
-
-启动：
-
 ```bash
 docker compose up -d
-docker compose logs -f seedpilot   # 观察启动日志，获取 Web 访问令牌
+docker logs seedpilot          # 从日志中找到 web ui ready 行，复制 token
 ```
 
-### 方式二：二进制运行
+### 方式二：二进制
 
-从 [Releases](../../releases) 下载对应平台的压缩包解压，或参考下文[开发构建](#开发构建)自行编译。
-
-在工作目录放置 `config.yaml`（最小配置同上，`listen_addr` 保持默认 `127.0.0.1:8900` 仅限本机访问）。可选地通过环境变量指定数据库位置：
-
-```powershell
-# Windows PowerShell
-$env:SEEDPILOT_DB = "D:\seedpilot\seedpilot.db"   # 可选，默认为当前目录 seedpilot.db
-.\seedpilot.exe serve --config config.yaml
-```
+1. 前往 [**Releases**](https://github.com/f1owkang/SeedPilot/releases) 下载对应平台的 zip 包解压
+2. 准备一份 `config.yaml`（参考上方最简配置，去掉 listen_addr 一节即可）
+3. 运行：
 
 ```bash
-# Linux / macOS
 ./seedpilot serve --config config.yaml
 ```
 
-常用子命令：
+## 🧭 首次配置
 
-| 命令 | 说明 |
-|---|---|
-| `seedpilot serve --config config.yaml` | 常驻模式：定时补种 + Web UI |
-| `seedpilot run --config config.yaml` | 单次执行一轮补种后退出 |
-| `seedpilot run --no-network` | 仅本地回填，跳过 P2P 匹配 |
-| `seedpilot config validate --config config.yaml` | 校验配置文件 |
-| `seedpilot version` | 打印版本信息 |
+1. 浏览器打开 `http://<设备IP>:8900`
+2. 首页输入访问令牌——位置二选一：
+   - 启动日志中的 `web ui ready ... token=xxxx` 行
+   - 数据目录下的 `web-token.txt` 文件
+3. 进入 **向导** 页面，三步完成配置：
+   - **连接下载器**：填入 qBittorrent / Transmission 地址与凭据，点击「测试连接」实时验证
+   - **绑定站点**：粘贴站点 Cookie，点击「测试站点」验证检索可用性
+   - **调度设置**：辅种间隔（默认 6 小时）与本地数据目录
+4. 保存后进入 **仪表盘**，点击「立即辅种」跑一轮，卡片会实时反映结果
 
-## 首次配置
+## ⚙️ 工作原理
 
-1. 启动后浏览器打开 `http://<主机IP>:8900`。
-2. 输入访问令牌登录。令牌有两个来源：
-   - **启动日志**：日志行 `web ui ready ... token=...` 中直接打印；
-   - **令牌文件**：数据库同目录下的 `web-token.txt`（Compose 部署即宿主机 `./data/web-token.txt`；二进制方式默认在当前目录）。
-3. 在向导页面填写下载器连接信息并测试通过；如需站点检索，添加 NexusPHP 模板站点（Cookie + 路径模板）并测试通过。
-4. 提交向导后配置会写回 `--config` 指定的文件，之后可在设置页调整轮询间隔等参数。
+<details>
+<summary><b>一次辅种轮次的完整链路</b></summary>
 
-站点路径模板示例（NexusPHP 通用形态，占位符必须保留）：
-
-```yaml
-sites:
-  - name: example
-    base_url: https://example.org
-    cookie: "uid=000; pass=xxxx"
-    search_path: /torrents.php?search={title}
-    download_path: /download.php?id={id}
+```
+① collector   从 qB/TR 提取本地 info_hash 集合
+② matcher     a. 本地回填：扫描监控目录中同 hash 的 .torrent 直接回填
+              b. PSI 查询：盲化集合向在线节点求交，拿回跨站映射记录
+③ sitesearch  按「标题 + 字节数」在你自己的站点检索对应资源
+④ verify      下载 .torrent 并校验 info_hash 与记录一致，杜绝张冠李戴
+⑤ push        校验数据目录完整后推送给下载器，探测做种状态
+⑥ store       全部结果落库 SQLite，供仪表盘展示与去重
 ```
 
-也可以完全手写 `config.yaml` 后用 `seedpilot config validate` 校验，再启动服务——向导并非必需。
+映射记录只包含 `(hash_A ↔ hash_B, 字节数, 资源标题)` 且附节点 Ed25519 签名；
+查询过程使用两轮 ECDH 盲化交换，服务端无法得知你拥有哪些非命中资源。
 
-## 开发构建
+</details>
 
-环境要求：Go 1.26+、Node.js 22+、PowerShell 7+。
+<details>
+<summary><b>信任模型与当前限制</b></summary>
+
+- 映射记录由贡献节点签名；未配置可信公钥时默认接受全部通过结构校验的记录（公测期策略），生产部署建议在 `network.trusted_keys_path` 配置信任锚
+- 站点解析目前仅承诺 NexusPHP 风格表格布局，其他程序需等待模板仓库适配
+- PSI 直查为单帧全量密封返回，超大映射网络下的带宽优化在路线图中
+
+</details>
+
+## 🔨 开发构建
+
+<details>
+<summary><b>本地构建与环境验证</b></summary>
+
+环境要求：Go 1.26+、Node.js 22+、PowerShell（Windows）或 pwsh（Linux/macOS）
 
 ```powershell
-# 一键等价验证 Dockerfile 全部构建步骤（前端构建 + Go 静态编译 + 版本注入）
-pwsh scripts\verify-local.ps1
+# 一键等价验证 Dockerfile 全部构建步骤（无 Docker 也可跑）
+pwsh scripts/verify-local.ps1
 
-# 后端
-go vet ./...
+# 后端测试
 go test ./...
 
-# 前端（构建产物输出到 internal/web/dist，随 go:embed 打进二进制）
+# 前端开发与构建
 cd web
-npm ci
-npm run build
+npm install
+npm run dev      # 开发模式
+npm run build    # 产物输出到 internal/web/dist
+
+# 本地起守护
+go run ./cmd/seedpilot serve --config config.yaml
 ```
 
-手动编译单二进制：
+</details>
 
-```powershell
-$env:CGO_ENABLED = "0"
-go build -trimpath -ldflags "-s -w -X github.com/seedpilot/seedpilot/internal/version.Version=dev -X github.com/seedpilot/seedpilot/internal/version.Commit=local" -o seedpilot.exe ./cmd/seedpilot
+<details>
+<summary><b>版本发布流程</b></summary>
+
+推送 `v*` 标签即自动触发 GitHub Actions：
+
+- 构建并推送多架构镜像至 GHCR 与 Docker Hub
+- 构建 linux / windows / darwin × amd64 / arm64 六平台二进制并附加到 Release
+
+```bash
+git tag -s v0.1.x -m "..."
+git push origin v0.1.x
 ```
 
-Docker 镜像由 GitHub Actions 多架构构建并发布到 `ghcr.io/f1owkang/seedpilot`（amd64/arm64），推送 `v*` 标签时触发。
+</details>
 
-## 免责声明
+## 📋 免责声明
 
-本项目面向 PT（Private Tracker）社区用户辅助做种。使用本工具产生的一切行为（包括但不限于站点请求频率、下载/上传流量、账号安全）由使用者自行承担风险与责任，与开发者无关。请遵守所在站点规则及当地法律法规。**PT 使用风险自负。**
+本项目仅供学习与技术交流使用。使用者应确保自身行为符合所在地区法律法规及 PT 站点社区规则；
+因使用本工具产生的任何账号、法律或其他风险由使用者自行承担。
+
+## 📜 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。
+
+---
+
+<div align="center">
+
+**Made with ♥ by [f1owkang](https://github.com/f1owkang)**
+
+喜欢本项目的话，欢迎提交 PR 或点亮 Star ⭐
+
+</div>
