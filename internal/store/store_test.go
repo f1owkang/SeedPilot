@@ -32,7 +32,8 @@ func TestOpenFileAndMigrateIdempotently(t *testing.T) {
 }
 
 func TestOpenBadPath(t *testing.T) {
-	if _, err := store.Open("Z:\\no\\such\\dir\\x.db"); err == nil {
-		t.Fatal("expected error for unwritable path")
+	missing := filepath.Join(t.TempDir(), "missing-dir", "x.db")
+	if _, err := store.Open(missing); err == nil {
+		t.Fatal("expected error for nonexistent parent directory")
 	}
 }
