@@ -3,10 +3,13 @@ package cli
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -370,10 +373,36 @@ func (a *App) record(ctx context.Context, r store.ReseedResult) {
 }
 
 func runServe(ctx context.Context, a *App, interval time.Duration, logger *slog.Logger, pass func(context.Context)) error {
+	var webSrv *http.Server
+	if a.cfg.Web.Enabled {
+		token := a.cfg.Web.Token
+		if token == "" {
+			tok, err := web.GenerateToken()
+			if err != nil {
+				return fmt.Errorf("generate web token: %w", err)
+			}
+			token = tok
+			_ = os.WriteFile(filepath.Join(tokenDir(a), "web-token.txt"), []byte(token), 0o600)
+		}
+		logger.Info("web ui ready", "url", "http://"+a.cfg.Web.ListenAddr, "token", token)
+		webSrv = &http.Server{Addr: a.cfg.Web.ListenAddr, Handler: web.New(a, token)}
+		go func() {
+			if werr := webSrv.ListenAndServe(); werr != nil && !errors.Is(werr, http.ErrServerClosed) {
+				logger.Warn("web server stopped", "err", werr)
+			}
+		}()
+	}
 	logger.Info("serve loop start")
 	err := ServeLoop(ctx, pass, interval, logger)
 	logger.Info("serve stopped")
+	if webSrv != nil {
+		_ = webSrv.Shutdown(context.Background())
+	}
 	return err
+}
+
+func tokenDir(a *App) string {
+	return filepath.Dir(storePath())
 }
 
 func storePath() string {
