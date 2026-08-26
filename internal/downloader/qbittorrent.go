@@ -19,6 +19,7 @@ type qbittorrent struct {
 	username string
 	password string
 	sid      string
+	sidName  string
 }
 
 func newQBittorrent(client *http.Client, base, username, password string) *qbittorrent {
@@ -40,12 +41,14 @@ func (q *qbittorrent) login(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), "Ok.") {
+	if (resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent) ||
+		(resp.StatusCode == http.StatusOK && !strings.HasPrefix(string(body), "Ok.")) {
 		return fmt.Errorf("qbittorrent login: status %d body %q", resp.StatusCode, string(body))
 	}
 	for _, c := range resp.Cookies() {
-		if c.Name == "SID" {
+		if c.Name == "SID" || strings.HasPrefix(c.Name, "QBT_SID_") {
 			q.sid = c.Value
+			q.sidName = c.Name
 			break
 		}
 	}
@@ -85,7 +88,11 @@ func (q *qbittorrent) attempt(ctx context.Context, build func() (*http.Request, 
 		return nil, err
 	}
 	if q.sid != "" {
-		req.AddCookie(&http.Cookie{Name: "SID", Value: q.sid})
+		cookieName := q.sidName
+		if cookieName == "" {
+			cookieName = "SID"
+		}
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: q.sid})
 	}
 	return q.client.Do(req)
 }

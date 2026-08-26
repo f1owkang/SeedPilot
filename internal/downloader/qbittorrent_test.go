@@ -186,3 +186,30 @@ func TestQBListTorrentsRejectsOversizedResponse(t *testing.T) {
 		t.Fatal("expected error for oversized response")
 	}
 }
+
+func TestQB52Login204AndPrefixedCookie(t *testing.T) {
+	var seenCookieName string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v2/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "QBT_SID_8080", Value: "sid52"})
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("/api/v2/torrents/info", func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie("QBT_SID_8080")
+		if err != nil || c.Value != "sid52" {
+			t.Fatalf("echoed cookie wrong: %v %v", c, err)
+		}
+		seenCookieName = "QBT_SID_8080"
+		_ = json.NewEncoder(w).Encode([]map[string]any{})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c := qbClient(t, srv.URL)
+	if _, err := c.ListTorrents(context.Background()); err != nil {
+		t.Fatalf("qB>=5.2 login failed: %v", err)
+	}
+	if seenCookieName != "QBT_SID_8080" {
+		t.Fatal("QBT_SID_ prefixed cookie was not sent on follow-up request")
+	}
+}
