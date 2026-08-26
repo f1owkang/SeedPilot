@@ -143,6 +143,33 @@ func (a *App) TriggerPass(ctx context.Context) error {
 	return a.RunOnce(ctx, false)
 }
 
+func (a *App) DownloaderTorrents(ctx context.Context) []web.DownloaderTorrent {
+	cfg := a.Cfg()
+	var out []web.DownloaderTorrent
+	for i, dc := range cfg.Downloaders {
+		client, err := downloader.New(dc)
+		if err != nil {
+			a.logger.Warn("list torrents: downloader unavailable", "index", i, "url", dc.URL, "err", err)
+			continue
+		}
+		torrents, err := client.ListTorrents(ctx)
+		if err != nil {
+			a.logger.Warn("list torrents failed", "index", i, "url", dc.URL, "err", err)
+			continue
+		}
+		for _, t := range torrents {
+			out = append(out, web.DownloaderTorrent{
+				Downloader: dc.URL,
+				InfoHash:   t.InfoHash,
+				Name:       t.Name,
+				Size:       t.Size,
+				State:      string(t.State),
+			})
+		}
+	}
+	return out
+}
+
 const probeQuery = "test"
 
 func (a *App) TestDownloader(ctx context.Context, d web.DownloaderTest) web.TestResult {

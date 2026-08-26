@@ -22,6 +22,14 @@ type Snapshot struct {
 	LastRun  time.Time `json:"last_run"`
 }
 
+type DownloaderTorrent struct {
+	Downloader string `json:"downloader"`
+	InfoHash   string `json:"info_hash"`
+	Name       string `json:"name"`
+	Size       int64  `json:"size"`
+	State      string `json:"state"`
+}
+
 type Backend interface {
 	Snapshot() Snapshot
 	RecentResults(limit int) []store.ReseedResult
@@ -32,6 +40,7 @@ type Backend interface {
 	ApplyWizard(w WizardPayload) error
 	CurrentConfig() ConfigView
 	ApplySettings(s SettingsPayload) error
+	DownloaderTorrents(ctx context.Context) []DownloaderTorrent
 }
 
 func New(b Backend, token string) http.Handler {
@@ -47,6 +56,9 @@ func New(b Backend, token string) http.Handler {
 	api.Handle("GET /api/records", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := parseLimit(r, 100)
 		writeJSON(w, http.StatusOK, map[string]any{"records": b.RecentMappings(limit)})
+	})))
+	api.Handle("GET /api/torrents", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"torrents": b.DownloaderTorrents(r.Context())})
 	})))
 	api.Handle("POST /api/run", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = b.TriggerPass(r.Context())

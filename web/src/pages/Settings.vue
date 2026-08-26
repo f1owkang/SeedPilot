@@ -1,10 +1,8 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useMessage } from 'naive-ui'
-import { NCard, NForm, NFormItem, NInput, NInputNumber, NSwitch, NButton } from 'naive-ui'
+import { showToast } from 'vant'
 import { request } from '../api.js'
 
-const message = useMessage()
 const interval = ref(30)
 const dataRoot = ref('')
 const networkEnabled = ref(true)
@@ -19,7 +17,7 @@ onMounted(async () => {
     networkEnabled.value = !!cfg.network_enabled
     bootstrap.value = (cfg.bootstrap || []).join('\n')
   } catch (e) {
-    message.error(e.message)
+    showToast(e.message)
   }
 })
 
@@ -34,9 +32,9 @@ async function save() {
         network_enabled: networkEnabled.value
       }
     })
-    message.success('设置已保存')
+    showToast('设置已保存')
   } catch (e) {
-    message.error(e.message)
+    showToast(e.message)
   } finally {
     saving.value = false
   }
@@ -44,26 +42,50 @@ async function save() {
 </script>
 
 <template>
-  <n-card title="设置" style="max-width: 640px">
-    <n-form label-placement="left" label-width="130">
-      <n-form-item label="辅种间隔(分)">
-        <n-input-number v-model:value="interval" :min="1" style="width: 180px" />
-      </n-form-item>
-      <n-form-item label="数据目录">
-        <n-input v-model:value="dataRoot" placeholder="/data 或 D:\seedpilot" />
-      </n-form-item>
-      <n-form-item label="网络探测">
-        <n-switch v-model:value="networkEnabled" />
-      </n-form-item>
-      <n-form-item label="引导地址">
-        <n-input
-          :value="bootstrap"
-          type="textarea"
-          disabled
-          placeholder="节点引导地址（只读展示）"
-        />
-      </n-form-item>
-    </n-form>
-    <n-button type="primary" :loading="saving" @click="save">保存</n-button>
-  </n-card>
+  <div class="settings">
+    <van-cell-group inset title="调度与存储">
+      <van-field
+        v-model="interval"
+        type="number"
+        label="辅种间隔(分钟)"
+        placeholder="默认 360"
+      />
+      <van-field v-model="dataRoot" label="数据目录" placeholder="留空使用下载器默认" />
+    </van-cell-group>
+
+    <van-cell-group inset title="网络">
+      <van-cell title="启用去中心化匹配" center>
+        <template #default>
+          <van-switch v-model="networkEnabled" size="24px" />
+        </template>
+      </van-cell>
+      <van-cell title="引导节点（只读）">
+        <template #label>
+          <pre class="bootstrap">{{ bootstrap || '（未配置）' }}</pre>
+        </template>
+      </van-cell>
+    </van-cell-group>
+
+    <van-cell-group inset>
+      <van-cell>
+        <template #default>
+          <van-button type="primary" block :loading="saving" @click="save">保存设置</van-button>
+        </template>
+      </van-cell>
+    </van-cell-group>
+  </div>
 </template>
+
+<style scoped>
+.settings {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.bootstrap {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #969799;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+</style>

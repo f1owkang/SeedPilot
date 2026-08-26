@@ -24,6 +24,7 @@ type fakeBackend struct {
 	siteResult  web.TestResult
 	applyErr    error
 	settings    []web.SettingsPayload
+	torrents    []web.DownloaderTorrent
 	settingsErr error
 	view        web.ConfigView
 }
@@ -32,6 +33,9 @@ func (f *fakeBackend) Snapshot() web.Snapshot                         { return f
 func (f *fakeBackend) RecentResults(limit int) []store.ReseedResult   { return f.results }
 func (f *fakeBackend) RecentMappings(limit int) []store.MappingRecord { return f.mappings }
 func (f *fakeBackend) TriggerPass(ctx context.Context) error          { f.triggers++; return nil }
+func (f *fakeBackend) DownloaderTorrents(ctx context.Context) []web.DownloaderTorrent {
+	return f.torrents
+}
 
 const testToken = "tok123"
 
@@ -99,6 +103,21 @@ func TestResultsAndRecordsLists(t *testing.T) {
 	_, body = get(t, h, "/api/records", testToken)
 	if len(body["records"].([]any)) != 1 {
 		t.Fatal("records missing")
+	}
+}
+
+func TestTorrentsReturnsLiveDownloaderState(t *testing.T) {
+	b := &fakeBackend{torrents: []web.DownloaderTorrent{
+		{Downloader: "http://qb:8080", InfoHash: "aa", Name: "Some.Release", Size: 100, State: "seeding"},
+	}}
+	h := testServer(b)
+	res, body := get(t, h, "/api/torrents", testToken)
+	if res.StatusCode != 200 {
+		t.Fatalf("status=%d", res.StatusCode)
+	}
+	arr := body["torrents"].([]any)
+	if len(arr) != 1 || arr[0].(map[string]any)["state"] != "seeding" || arr[0].(map[string]any)["downloader"] != "http://qb:8080" {
+		t.Fatalf("torrents=%v", body)
 	}
 }
 

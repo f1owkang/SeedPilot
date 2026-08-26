@@ -1,33 +1,18 @@
 <script setup>
-import { ref, h, onMounted, onUnmounted } from 'vue'
-import { useMessage } from 'naive-ui'
-import {
-  NGrid,
-  NGridItem,
-  NCard,
-  NStatistic,
-  NButton,
-  NDataTable,
-  NTag,
-  NDescriptions,
-  NDescriptionsItem
-} from 'naive-ui'
+import { ref, onMounted, onUnmounted } from 'vue'
+import { showToast } from 'vant'
 import { request } from '../api.js'
-import { useIsMobile } from '../composables/useIsMobile.js'
 
-const isMobile = useIsMobile()
-
-const message = useMessage()
 const status = ref({ pushed: 0, failed: 0, skipped: 0, net_new: 0, net_total: 0, last_run: '' })
 const results = ref([])
 const running = ref(false)
 
 const stats = [
-  { key: 'pushed', label: '推送成功' },
-  { key: 'failed', label: '失败' },
-  { key: 'skipped', label: '跳过' },
-  { key: 'net_new', label: '新增节点' },
-  { key: 'net_total', label: '节点总数' }
+  { key: 'pushed', label: '辅种成功', color: '#07c160' },
+  { key: 'failed', label: '失败', color: '#ee0a24' },
+  { key: 'skipped', label: '跳过', color: '#ff976a' },
+  { key: 'net_new', label: '新匹配', color: '#1989fa' },
+  { key: 'net_total', label: '节点总数', color: '#646566' }
 ]
 
 function fmt(s) {
@@ -49,43 +34,9 @@ function fmtSize(n) {
 
 function tagType(s) {
   if (s === 'pushed') return 'success'
-  if (s === 'failed') return 'error'
+  if (s === 'failed') return 'danger'
   return 'warning'
 }
-
-function renderExpand(row) {
-  const items = [
-    { label: 'InfoHash', value: row.info_hash || '-' },
-    { label: '匹配哈希', value: row.matched_hash || '-' },
-    { label: '大小', value: fmtSize(row.size_bytes) },
-    { label: '时间', value: fmt(row.created_at) },
-    { label: '消息', value: row.message || '-' }
-  ]
-  return h(
-    NDescriptions,
-    { size: 'small', column: 1, bordered: true, style: 'margin: 8px 0' },
-    {
-      default: () =>
-        items.map((it) =>
-          h(NDescriptionsItem, { label: it.label }, { default: () => it.value })
-        )
-    }
-  )
-}
-
-const columns = [
-  { type: 'expand', renderExpand },
-  { title: '标题', key: 'title', ellipsis: { tooltip: true } },
-  {
-    title: '状态',
-    key: 'status',
-    width: 100,
-    render: (row) =>
-      h(NTag, { type: tagType(row.status), size: 'small', bordered: false }, { default: () => row.status })
-  },
-  { title: '消息', key: 'message', ellipsis: { tooltip: true } },
-  { title: '时间', key: 'created_at', width: 180, render: (row) => fmt(row.created_at) }
-]
 
 async function refresh() {
   try {
@@ -106,10 +57,10 @@ async function run() {
   running.value = true
   try {
     await request('/run', { method: 'POST' })
-    message.success('已触发新一轮辅种')
+    showToast('已触发新一轮辅种')
     setTimeout(refresh, 2000)
   } catch (e) {
-    message.error(e.message)
+    showToast(e.message)
   } finally {
     running.value = false
   }
@@ -118,65 +69,76 @@ async function run() {
 
 <template>
   <div>
-    <n-card title="最近概览" style="margin-bottom: 16px">
-      <template #header-extra>
-        <n-button type="primary" :loading="running" @click="run">立即辅种</n-button>
-      </template>
-      <n-grid cols="2 s:3 m:5" responsive="screen" :x-gap="12">
-        <n-grid-item v-for="s in stats" :key="s.key">
-          <n-statistic :label="s.label" :value="status[s.key]" />
-        </n-grid-item>
-      </n-grid>
-      <p class="last-run">上次运行：{{ fmt(status.last_run) }}</p>
-    </n-card>
-    <n-card title="最近结果">
-      <n-data-table
-        v-if="!isMobile"
-        :columns="columns"
-        :data="results"
-        :bordered="false"
-        size="small"
-      />
-      <n-grid v-else cols="1" :y-gap="10">
-        <n-grid-item v-for="r in results" :key="r.info_hash + r.created_at">
-          <n-card size="small" hoverable>
-            <template #header>
-              <span class="result-title">{{ r.title }}</span>
-            </template>
-            <template #header-extra>
-              <n-tag :type="tagType(r.status)" size="small" bordered="false">{{ r.status }}</n-tag>
-            </template>
-            <div class="result-line"><span class="result-label">大小</span>{{ fmtSize(r.size_bytes) }}</div>
-            <div class="result-line"><span class="result-label">时间</span>{{ fmt(r.created_at) }}</div>
-            <div v-if="r.message" class="result-message">{{ r.message }}</div>
-          </n-card>
-        </n-grid-item>
-      </n-grid>
-      <n-empty v-if="isMobile && results.length === 0" description="暂无结果" />
-    </n-card>
+    <div class="stat-grid">
+      <div v-for="s in stats" :key="s.key" class="stat-card">
+        <div class="stat-value" :style="{ color: s.color }">{{ status[s.key] }}</div>
+        <div class="stat-label">{{ s.label }}</div>
+      </div>
+    </div>
+
+    <van-cell-group inset title="辅种操作">
+      <van-cell title="上次运行" :value="fmt(status.last_run)" />
+      <van-cell title="立即辅种" is-link>
+        <template #default>
+          <van-button type="primary" size="small" :loading="running" @click="run">执行</van-button>
+        </template>
+      </van-cell>
+    </van-cell-group>
+
+    <van-cell-group inset title="最近结果">
+      <van-empty v-if="results.length === 0" description="暂无结果" />
+      <van-cell
+        v-for="r in results"
+        :key="r.info_hash + r.created_at"
+        :title="r.title"
+        :label="`${fmtSize(r.size_bytes)} · ${fmt(r.created_at)}`"
+      >
+        <template #default>
+          <van-tag :type="tagType(r.status)" size="medium">{{ r.status }}</van-tag>
+        </template>
+        <template #extra>
+          <span v-if="r.message" class="msg">{{ r.message }}</span>
+        </template>
+      </van-cell>
+    </van-cell-group>
   </div>
 </template>
 
 <style scoped>
-.last-run {
-  color: #999;
-  margin: 12px 0 0;
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
 }
-.result-title {
-  font-weight: 600;
+.stat-card {
+  background: #fff;
+  border-radius: 10px;
+  padding: 14px 8px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
 }
-.result-line {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 4px;
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
 }
-.result-label {
-  color: #999;
-  flex-shrink: 0;
-}
-.result-message {
-  color: #666;
-  word-break: break-all;
+.stat-label {
+  font-size: 12px;
+  color: #969799;
   margin-top: 4px;
+}
+.msg {
+  color: #c8c9cc;
+  font-size: 12px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+}
+@media (max-width: 640px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 </style>
