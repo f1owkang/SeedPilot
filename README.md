@@ -6,22 +6,21 @@
 
 [![Release](https://img.shields.io/github/v/release/f1owkang/SeedPilot?style=flat-square&label=Release&color=blue)](https://github.com/f1owkang/SeedPilot/releases)
 [![Downloads](https://img.shields.io/github/downloads/f1owkang/SeedPilot/total?style=flat-square&label=Downloads&color=green)](https://github.com/f1owkang/SeedPilot/releases)
-[![Docker Pulls](https://img.shields.io/docker/pulls/f1owka0g/seedpilot?style=flat-square&label=Docker%20Pulls&color=teal)](https://hub.docker.com/r/f1owka0g/seedpilot)
-[![CI](https://img.shields.io/github/actions/workflow/status/f1owkang/SeedPilot/ci.yml?style=flat-square&label=CI&branch=main)](https://github.com/f1owkang/SeedPilot/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/f1owkang/SeedPilot?style=flat-square&color=orange)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/f1owkang/SeedPilot?style=flat-square)](https://github.com/f1owkang/SeedPilot/stargazers)
+[![Language](https://img.shields.io/badge/Language-GO%201.26-informational?style=flat-square)](https://go.dev)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-blueviolet?style=flat-square)](https://github.com/f1owkang/SeedPilot/releases)
+[![License](https://img.shields.io/github/license/f1owkang/SeedPilot?style=flat-square&label=License&color=orange)](LICENSE)
 
 [快速开始](#-快速开始) · [首次配置](#-首次配置) · [功能特性](#-功能特性) · [工作原理](#-工作原理) · [开发构建](#-开发构建)
 
-> [!WARNING]
-> **本项目处于公测早期阶段。**<br>
-> PT 站点规则各异，自动辅种行为请自行确认符合所属站点条款；因使用本工具导致的账号处罚风险自负。建议先在小范围种子上试运行。
-
 </div>
+
+> [!WARNING]
+> **本项目处于公测早期阶段。**
+> PT 站点规则各异，自动辅种行为请自行确认符合所属站点条款；因使用本工具导致的账号处罚风险自负。建议先在小范围种子上试运行。
 
 ---
 
-## 📖 简介
+## 简介
 
 传统辅种工具依赖中央服务器做跨站资源匹配，且界面老旧、配置繁琐。SeedPilot 的三个不同点：
 
@@ -31,18 +30,18 @@
 
 单二进制分发，内置 Web 管理界面，支持 qBittorrent 与 Transmission。
 
-## ✨ 功能特性
+## 功能特性
 
 | 特性 | 说明 |
 | :-- | :-- |
-| 🔍 跨站资源发现 | 基于 P-256 盲化的 PSI 查询协议，节点间隐私交换 `hash ↔ hash` 映射 |
-| 🤖 全自动闭环 | 匹配 → 站点检索取种 → info_hash 校验 → 推送下载器 → 状态探测，全程无人值守 |
-| 🔗 多下载器 | qBittorrent（WebUI API v2）与 Transmission（RPC），可同时挂载多个实例 |
-| 🖥️ 内置 Web UI | 三步向导、仪表盘、任务详情展开、设置热更新，令牌登录 |
-| 🛡️ 结构性隐私 | 本地种子库零明文外泄；映射记录不含站点名与用户信息，全部节点签名 |
-| 📦 单二进制 | Go 编译 + 前端 embed，一个文件跑起来；多架构 Docker 镜像同步发布 |
+| 跨站资源发现 | 基于 P-256 盲化的 PSI 查询协议，节点间隐私交换 `hash ↔ hash` 映射 |
+| 全自动闭环 | 匹配 → 站点检索取种 → info_hash 校验 → 推送下载器 → 状态探测，全程无人值守 |
+| 多下载器 | qBittorrent（WebUI API v2）与 Transmission（RPC），可同时挂载多个实例 |
+| 内置 Web UI | 三步向导、仪表盘、任务详情展开、设置热更新，令牌登录 |
+| 结构性隐私 | 本地种子库零明文外泄；映射记录不含站点名与用户信息，全部节点签名 |
+| 单二进制 | Go 编译 + 前端 embed，一个文件跑起来；多架构 Docker 镜像同步发布 |
 
-## 🚀 快速开始
+## 快速开始
 
 ### 方式一：Docker Compose（推荐）
 
@@ -97,7 +96,7 @@ docker logs seedpilot          # 从日志中找到 web ui ready 行，复制 to
 ./seedpilot serve --config config.yaml
 ```
 
-## 🧭 首次配置
+## 首次配置
 
 1. 浏览器打开 `http://<设备IP>:8900`
 2. 首页输入访问令牌——位置二选一：
@@ -109,7 +108,7 @@ docker logs seedpilot          # 从日志中找到 web ui ready 行，复制 to
    - **调度设置**：辅种间隔（默认 6 小时）与本地数据目录
 4. 保存后进入 **仪表盘**，点击「立即辅种」跑一轮，卡片会实时反映结果
 
-## ⚙️ 工作原理
+## 工作原理
 
 <details>
 <summary><b>一次辅种轮次的完整链路</b></summary>
@@ -138,7 +137,7 @@ docker logs seedpilot          # 从日志中找到 web ui ready 行，复制 to
 
 </details>
 
-## 🔨 开发构建
+## 开发构建
 
 <details>
 <summary><b>本地构建与环境验证</b></summary>
@@ -179,12 +178,12 @@ git push origin v0.1.x
 
 </details>
 
-## 📋 免责声明
+## 免责声明
 
 本项目仅供学习与技术交流使用。使用者应确保自身行为符合所在地区法律法规及 PT 站点社区规则；
 因使用本工具产生的任何账号、法律或其他风险由使用者自行承担。
 
-## 📜 开源协议
+## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。
 
@@ -192,8 +191,6 @@ git push origin v0.1.x
 
 <div align="center">
 
-**Made with ♥ by [f1owkang](https://github.com/f1owkang)**
-
-喜欢本项目的话，欢迎提交 PR 或点亮 Star ⭐
+Made with ❤ by [f1owkang](https://github.com/f1owkang)
 
 </div>
