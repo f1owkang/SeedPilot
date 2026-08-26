@@ -23,6 +23,9 @@ type fakeBackend struct {
 	dlResult   web.TestResult
 	siteResult web.TestResult
 	applyErr   error
+	settings   []web.SettingsPayload
+	settingsErr error
+	view       web.ConfigView
 }
 
 func (f *fakeBackend) Snapshot() web.Snapshot                         { return f.snap }

@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useMessage } from 'naive-ui'
 import { NCard, NForm, NFormItem, NInput, NInputNumber, NSwitch, NButton } from 'naive-ui'
 import { request } from '../api.js'
@@ -11,20 +11,30 @@ const networkEnabled = ref(true)
 const bootstrap = ref('')
 const saving = ref(false)
 
+onMounted(async () => {
+  try {
+    const cfg = await request('/config')
+    if (cfg.interval_minutes > 0) interval.value = cfg.interval_minutes
+    dataRoot.value = cfg.data_root || ''
+    networkEnabled.value = !!cfg.network_enabled
+    bootstrap.value = (cfg.bootstrap || []).join('\n')
+  } catch (e) {
+    message.error(e.message)
+  }
+})
+
 async function save() {
   saving.value = true
   try {
-    await request('/wizard/complete', {
+    await request('/settings', {
       method: 'POST',
       body: {
-        downloader: {},
-        sites: [],
         interval_minutes: interval.value,
         data_root: dataRoot.value,
-        network: { enabled: networkEnabled.value }
+        network_enabled: networkEnabled.value
       }
     })
-    message.success('配置已保存')
+    message.success('设置已保存')
   } catch (e) {
     message.error(e.message)
   } finally {

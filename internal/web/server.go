@@ -30,6 +30,8 @@ type Backend interface {
 	TestDownloader(ctx context.Context, d DownloaderTest) TestResult
 	TestSite(ctx context.Context, s SiteTest) TestResult
 	ApplyWizard(w WizardPayload) error
+	CurrentConfig() ConfigView
+	ApplySettings(s SettingsPayload) error
 }
 
 func New(b Backend, token string) http.Handler {
@@ -70,6 +72,20 @@ func New(b Backend, token string) http.Handler {
 			return
 		}
 		if err := b.ApplyWizard(p); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})))
+	api.Handle("GET /api/config", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, b.CurrentConfig())
+	})))
+	api.Handle("POST /api/settings", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var s SettingsPayload
+		if !decodeJSON(w, r, &s) {
+			return
+		}
+		if err := b.ApplySettings(s); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}

@@ -214,6 +214,39 @@ func (a *App) ApplyWizard(w web.WizardPayload) error {
 	return nil
 }
 
+func (a *App) CurrentConfig() web.ConfigView {
+	cfg := a.Cfg()
+	return web.ConfigView{
+		IntervalMinutes: int(time.Duration(cfg.Schedule.Interval) / time.Minute),
+		DataRoot:        cfg.Library.DataRoot,
+		NetworkEnabled:  cfg.Network.Enabled,
+		Bootstrap:       cfg.Node.Bootstrap,
+	}
+}
+
+func (a *App) ApplySettings(s web.SettingsPayload) error {
+	a.cfgMu.Lock()
+	next := *a.cfg
+	a.cfgMu.Unlock()
+	if s.IntervalMinutes > 0 {
+		next.Schedule.Interval = config.Duration(time.Duration(s.IntervalMinutes) * time.Minute)
+	}
+	next.Library.DataRoot = s.DataRoot
+	if s.NetworkEnabled != nil {
+		next.Network.Enabled = *s.NetworkEnabled
+	}
+	if err := next.Validate(); err != nil {
+		return fmt.Errorf("settings invalid: %w", err)
+	}
+	if err := config.Save(a.cfgPath, &next); err != nil {
+		return fmt.Errorf("save config: %w", err)
+	}
+	a.cfgMu.Lock()
+	a.cfg = &next
+	a.cfgMu.Unlock()
+	return nil
+}
+
 func (a *App) reloadAcquirer() {
 	a.SetAcquirer(buildAcquirer(a.Cfg(), a.logger))
 }
