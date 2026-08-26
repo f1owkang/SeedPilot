@@ -1,0 +1,11 @@
+services:
+  seedpilot:
+    image: ghcr.io/f1owkang/seedpilot:latest
+    container_name: seedpilot
+    restart: unless-stopped
+    ports:
+      - "8900:8900"
+    volumes:
+      - ./data:/data
+    environment:
+      - SEEDPILOT_DB=/data/seedpilot.db
