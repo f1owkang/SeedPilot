@@ -13,19 +13,19 @@ import (
 )
 
 type fakeBackend struct {
-	triggers   int
-	results    []store.ReseedResult
-	mappings   []store.MappingRecord
-	snap       web.Snapshot
-	dlProbes   []web.DownloaderTest
-	siteProbes []web.SiteTest
-	applies    []web.WizardPayload
-	dlResult   web.TestResult
-	siteResult web.TestResult
-	applyErr   error
-	settings   []web.SettingsPayload
+	triggers    int
+	results     []store.ReseedResult
+	mappings    []store.MappingRecord
+	snap        web.Snapshot
+	dlProbes    []web.DownloaderTest
+	siteProbes  []web.SiteTest
+	applies     []web.WizardPayload
+	dlResult    web.TestResult
+	siteResult  web.TestResult
+	applyErr    error
+	settings    []web.SettingsPayload
 	settingsErr error
-	view       web.ConfigView
+	view        web.ConfigView
 }
 
 func (f *fakeBackend) Snapshot() web.Snapshot                         { return f.snap }
