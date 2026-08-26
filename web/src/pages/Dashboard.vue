@@ -13,6 +13,9 @@ import {
   NDescriptionsItem
 } from 'naive-ui'
 import { request } from '../api.js'
+import { useIsMobile } from '../composables/useIsMobile.js'
+
+const isMobile = useIsMobile()
 
 const message = useMessage()
 const status = ref({ pushed: 0, failed: 0, skipped: 0, net_new: 0, net_total: 0, last_run: '' })
@@ -103,7 +106,7 @@ async function run() {
   running.value = true
   try {
     await request('/run', { method: 'POST' })
-    message.success('已触发辅种任务')
+    message.success('已触发新一轮辅种')
     setTimeout(refresh, 2000)
   } catch (e) {
     message.error(e.message)
@@ -115,7 +118,7 @@ async function run() {
 
 <template>
   <div>
-    <n-card title="运行概览" style="margin-bottom: 16px">
+    <n-card title="最近概览" style="margin-bottom: 16px">
       <template #header-extra>
         <n-button type="primary" :loading="running" @click="run">立即辅种</n-button>
       </template>
@@ -124,10 +127,56 @@ async function run() {
           <n-statistic :label="s.label" :value="status[s.key]" />
         </n-grid-item>
       </n-grid>
-      <p style="color: #999; margin: 12px 0 0">上次运行：{{ fmt(status.last_run) }}</p>
+      <p class="last-run">上次运行：{{ fmt(status.last_run) }}</p>
     </n-card>
     <n-card title="最近结果">
-      <n-data-table :columns="columns" :data="results" :bordered="false" size="small" />
+      <n-data-table
+        v-if="!isMobile"
+        :columns="columns"
+        :data="results"
+        :bordered="false"
+        size="small"
+      />
+      <n-grid v-else cols="1" :y-gap="10">
+        <n-grid-item v-for="r in results" :key="r.info_hash + r.created_at">
+          <n-card size="small" hoverable>
+            <template #header>
+              <span class="result-title">{{ r.title }}</span>
+            </template>
+            <template #header-extra>
+              <n-tag :type="tagType(r.status)" size="small" bordered="false">{{ r.status }}</n-tag>
+            </template>
+            <div class="result-line"><span class="result-label">大小</span>{{ fmtSize(r.size_bytes) }}</div>
+            <div class="result-line"><span class="result-label">时间</span>{{ fmt(r.created_at) }}</div>
+            <div v-if="r.message" class="result-message">{{ r.message }}</div>
+          </n-card>
+        </n-grid-item>
+      </n-grid>
+      <n-empty v-if="isMobile && results.length === 0" description="暂无结果" />
     </n-card>
   </div>
 </template>
+
+<style scoped>
+.last-run {
+  color: #999;
+  margin: 12px 0 0;
+}
+.result-title {
+  font-weight: 600;
+}
+.result-line {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.result-label {
+  color: #999;
+  flex-shrink: 0;
+}
+.result-message {
+  color: #666;
+  word-break: break-all;
+  margin-top: 4px;
+}
+</style>

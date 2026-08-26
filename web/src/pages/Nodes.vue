@@ -1,8 +1,10 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { NCard, NGrid, NGridItem, NStatistic, NDataTable } from 'naive-ui'
+import { NCard, NGrid, NGridItem, NStatistic, NDataTable, NSpin, NEmpty } from 'naive-ui'
 import { request } from '../api.js'
+import { useIsMobile } from '../composables/useIsMobile.js'
 
+const isMobile = useIsMobile()
 const records = ref([])
 const loading = ref(true)
 
@@ -33,17 +35,48 @@ onMounted(async () => {
 
 <template>
   <div>
-    <n-card style="margin-bottom: 16px; max-width: 360px">
+    <n-card style="margin-bottom: 16px" :style="isMobile ? {} : { maxWidth: '360px' }">
       <n-statistic label="映射记录总数" :value="records.length" />
     </n-card>
     <n-card title="节点记录">
       <n-data-table
+        v-if="!isMobile"
         :columns="columns"
         :data="records"
         :loading="loading"
         :bordered="false"
         size="small"
       />
+      <n-spin v-else :show="loading">
+        <n-grid cols="1" :y-gap="10">
+          <n-grid-item v-for="r in records" :key="r.hash_a + r.hash_b">
+            <n-card size="small" hoverable>
+              <template #header>
+                <span class="record-title">{{ r.title || '(无标题)' }}</span>
+              </template>
+              <div class="record-line"><span class="record-label">HashA</span>{{ short(r.hash_a) }}</div>
+              <div class="record-line"><span class="record-label">HashB</span>{{ short(r.hash_b) }}</div>
+              <div class="record-line"><span class="record-label">时间</span>{{ fmt(r.first_seen) }}</div>
+            </n-card>
+          </n-grid-item>
+        </n-grid>
+        <n-empty v-if="!loading && records.length === 0" description="暂无映射记录" />
+      </n-spin>
     </n-card>
   </div>
 </template>
+
+<style scoped>
+.record-title {
+  font-weight: 600;
+}
+.record-line {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.record-label {
+  color: #999;
+  flex-shrink: 0;
+}
+</style>

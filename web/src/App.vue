@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   NConfigProvider,
   NMessageProvider,
@@ -14,10 +14,15 @@ import {
   dateZhCN
 } from 'naive-ui'
 import { getToken, setToken, clearToken, request } from './api.js'
+import { useIsMobile } from './composables/useIsMobile.js'
 import Dashboard from './pages/Dashboard.vue'
 import Wizard from './pages/Wizard.vue'
 import Settings from './pages/Settings.vue'
 import Nodes from './pages/Nodes.vue'
+
+const isMobile = useIsMobile()
+const manualCollapsed = ref(false)
+const siderCollapsed = computed(() => isMobile.value || manualCollapsed.value)
 
 const token = ref(getToken())
 const input = ref('')
@@ -75,14 +80,34 @@ function logout() {
         >进入</n-button>
       </n-card>
       <n-layout v-else has-sider style="height: 100vh">
-        <n-layout-sider bordered :width="180">
+        <n-layout-sider
+          bordered
+          collapse-mode="width"
+          :width="180"
+          :collapsed-width="64"
+          :collapsed="siderCollapsed"
+          show-trigger
+          @update:collapsed="(v) => (manualCollapsed = v)"
+        >
           <div class="brand">
-            <strong>SeedPilot</strong>
+            <strong v-if="!siderCollapsed">SeedPilot</strong>
+            <strong v-else>SP</strong>
             <n-button quaternary size="tiny" @click="logout">退出</n-button>
           </div>
-          <n-menu :value="active" :options="options" @update:value="(k) => (active = k)" />
+          <n-menu
+            :value="active"
+            :options="options"
+            :collapsed-width="64"
+            :collapsed-icon-size="20"
+            @update:value="
+              (k) => {
+                active = k
+                if (isMobile) manualCollapsed = true
+              }
+            "
+          />
         </n-layout-sider>
-        <n-layout-content content-style="padding: 20px">
+        <n-layout-content :content-style="isMobile ? 'padding: 12px' : 'padding: 20px'">
           <component :is="pages[active]" />
         </n-layout-content>
       </n-layout>
