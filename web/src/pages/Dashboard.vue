@@ -1,7 +1,17 @@
 <script setup>
 import { ref, h, onMounted, onUnmounted } from 'vue'
 import { useMessage } from 'naive-ui'
-import { NGrid, NGridItem, NCard, NStatistic, NButton, NDataTable, NTag } from 'naive-ui'
+import {
+  NGrid,
+  NGridItem,
+  NCard,
+  NStatistic,
+  NButton,
+  NDataTable,
+  NTag,
+  NDescriptions,
+  NDescriptionsItem
+} from 'naive-ui'
 import { request } from '../api.js'
 
 const message = useMessage()
@@ -21,13 +31,47 @@ function fmt(s) {
   return s ? new Date(s).toLocaleString() : '-'
 }
 
+function fmtSize(n) {
+  if (!n || n <= 0) return '-'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let v = n
+  let i = 0
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  const digits = i === 0 || v >= 100 ? 0 : v >= 10 ? 1 : 2
+  return `${v.toFixed(digits)} ${units[i]}`
+}
+
 function tagType(s) {
   if (s === 'pushed') return 'success'
   if (s === 'failed') return 'error'
   return 'warning'
 }
 
+function renderExpand(row) {
+  const items = [
+    { label: 'InfoHash', value: row.info_hash || '-' },
+    { label: '匹配哈希', value: row.matched_hash || '-' },
+    { label: '大小', value: fmtSize(row.size_bytes) },
+    { label: '时间', value: fmt(row.created_at) },
+    { label: '消息', value: row.message || '-' }
+  ]
+  return h(
+    NDescriptions,
+    { size: 'small', column: 1, bordered: true, style: 'margin: 8px 0' },
+    {
+      default: () =>
+        items.map((it) =>
+          h(NDescriptionsItem, { label: it.label }, { default: () => it.value })
+        )
+    }
+  )
+}
+
 const columns = [
+  { type: 'expand', renderExpand },
   { title: '标题', key: 'title', ellipsis: { tooltip: true } },
   {
     title: '状态',

@@ -418,7 +418,13 @@ func runServe(ctx context.Context, a *App, interval time.Duration, logger *slog.
 			_ = os.WriteFile(filepath.Join(tokenDir(a), "web-token.txt"), []byte(token), 0o600)
 		}
 		logger.Info("web ui ready", "url", "http://"+a.cfg.Web.ListenAddr, "token", token)
-		webSrv = &http.Server{Addr: a.cfg.Web.ListenAddr, Handler: web.New(a, token)}
+		webSrv = &http.Server{
+			Addr:              a.cfg.Web.ListenAddr,
+			Handler:           web.New(a, token),
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      60 * time.Second,
+		}
 		go func() {
 			if werr := webSrv.ListenAndServe(); werr != nil && !errors.Is(werr, http.ErrServerClosed) {
 				logger.Warn("web server stopped", "err", werr)
