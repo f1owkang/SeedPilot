@@ -114,7 +114,7 @@ func (a *App) Snapshot() Snapshot {
 	} else {
 		snap.NetTotal = netTotal
 	}
-	if recent, err := a.store.ListResults(ctx, 1); err != nil {
+	if recent, _, err := a.store.ListResults(ctx, store.ResultsQuery{Limit: 1}); err != nil {
 		a.logger.Warn("list results failed", "err", err)
 	} else if len(recent) > 0 {
 		snap.LastRun = recent[0].CreatedAt
@@ -123,7 +123,7 @@ func (a *App) Snapshot() Snapshot {
 }
 
 func (a *App) RecentResults(limit int) []store.ReseedResult {
-	rows, err := a.store.ListResults(context.Background(), clampListLimit(limit))
+	rows, _, err := a.store.ListResults(context.Background(), store.ResultsQuery{Limit: clampListLimit(limit)})
 	if err != nil {
 		a.logger.Warn("list results failed", "err", err)
 		return nil

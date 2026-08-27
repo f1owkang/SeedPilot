@@ -35,23 +35,62 @@ func (s *Store) UpsertResult(ctx context.Context, r ReseedResult) error {
 	return err
 }
 
-func (s *Store) ListResults(ctx context.Context, limit int) ([]ReseedResult, error) {
-	const q = `SELECT info_hash, source, matched_hash, title, size_bytes, status, message, created_at
-	           FROM reseed_results ORDER BY id DESC LIMIT ?`
-	rows, err := s.db.QueryContext(ctx, q, limit)
+type ResultsQuery struct {
+	Status string
+	Limit  int
+	Offset int
+}
+
+func normalizeResultsQuery(q ResultsQuery) ResultsQuery {
+	switch q.Status {
+	case StatusPushed, StatusFailed, StatusSkipped, StatusMatched:
+	default:
+		q.Status = ""
+	}
+	if q.Limit <= 0 {
+		q.Limit = 50
+	}
+	if q.Limit > 200 {
+		q.Limit = 200
+	}
+	if q.Offset < 0 {
+		q.Offset = 0
+	}
+	return q
+}
+
+func (s *Store) ListResults(ctx context.Context, q ResultsQuery) ([]ReseedResult, int, error) {
+	q = normalizeResultsQuery(q)
+	where := ""
+	args := []any{}
+	if q.Status != "" {
+		where = " WHERE status = ?"
+		args = append(args, q.Status)
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT info_hash, source, matched_hash, title, size_bytes, status, message, created_at
+		 FROM reseed_results`+where+` ORDER BY id DESC LIMIT ? OFFSET ?`,
+		append(append([]any{}, args...), q.Limit, q.Offset)...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 	var out []ReseedResult
 	for rows.Next() {
 		var r ReseedResult
 		if err := rows.Scan(&r.InfoHash, &r.Source, &r.MatchedHash, &r.Title, &r.SizeBytes, &r.Status, &r.Message, &r.CreatedAt); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM reseed_results`+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	return out, total, nil
 }
 
 func (s *Store) CountByStatus(ctx context.Context) (map[string]int, error) {

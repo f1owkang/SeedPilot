@@ -33,7 +33,7 @@ func TestUpsertAndListRoundtrip(t *testing.T) {
 		t.Fatalf("idempotent upsert: %v", err)
 	}
 
-	got, err := s.ListResults(ctx, 10)
+	got, _, err := s.ListResults(ctx, store.ResultsQuery{Limit: 10})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestUpsertUpdatesStatusOnConflict(t *testing.T) {
 	if err := s.UpsertResult(ctx, second); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.ListResults(ctx, 10)
+	got, _, err := s.ListResults(ctx, store.ResultsQuery{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,11 +97,70 @@ func TestListLimit(t *testing.T) {
 		hash := fmt.Sprintf("%032d", i)
 		_ = s.UpsertResult(ctx, store.ReseedResult{InfoHash: hash, Source: store.SourceLocal, MatchedHash: "", Status: store.StatusSkipped})
 	}
-	got, err := s.ListResults(ctx, 3)
+	got, _, err := s.ListResults(ctx, store.ResultsQuery{Limit: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 3 {
 		t.Fatalf("len = %d, want 3", len(got))
+	}
+}
+
+func TestListResultsFilterStatusAndPage(t *testing.T) {
+	s, _ := store.Open(":memory:")
+	defer s.Close()
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		hash := fmt.Sprintf("%032d", i)
+		status := store.StatusPushed
+		if i%2 == 1 {
+			status = store.StatusFailed
+		}
+		_ = s.UpsertResult(ctx, store.ReseedResult{InfoHash: hash, Source: store.SourceLocal, MatchedHash: "", Status: status})
+	}
+	rows, total, err := s.ListResults(ctx, store.ResultsQuery{Status: store.StatusPushed, Limit: 2, Offset: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 3 {
+		t.Fatalf("total = %d, want 3", total)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("len = %d, want 2", len(rows))
+	}
+	for _, r := range rows {
+		if r.Status != store.StatusPushed {
+			t.Fatalf("filtered row leaked status=%q", r.Status)
+		}
+	}
+	// offset 翻页：第 2 页应剩 1 条
+	rows2, _, err := s.ListResults(ctx, store.ResultsQuery{Status: store.StatusPushed, Limit: 2, Offset: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows2) != 1 {
+		t.Fatalf("page2 len = %d, want 1", len(rows2))
+	}
+	// 非法 status 视为全部
+	_, allTotal, err := s.ListResults(ctx, store.ResultsQuery{Status: "'; DROP TABLE--", Limit: 10})
+	if err != nil || allTotal != 5 {
+		t.Fatalf("invalid status must be treated as all, total=%d err=%v", allTotal, err)
+	}
+}
+
+func TestListResultsAllWithPaging(t *testing.T) {
+	s, _ := store.Open(":memory:")
+	defer s.Close()
+	ctx := context.Background()
+	for i := 0; i < 4; i++ {
+		hash := fmt.Sprintf("%032d", i)
+		_ = s.UpsertResult(ctx, store.ReseedResult{InfoHash: hash, Source: store.SourceLocal, MatchedHash: "", Status: store.StatusSkipped})
+	}
+	rows, total, err := s.ListResults(ctx, store.ResultsQuery{Limit: 0, Offset: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 4 || len(rows) != 4 {
+		t.Fatalf("zero-limit default page should return rows, got len=%d total=%d", len(rows), total)
 	}
 }
