@@ -9,6 +9,9 @@ export function usePolling(fn, ms) {
     if (document.hidden) stopTimer()
     else { run(); startTimer() }
   }
-  onMounted(() => { document.addEventListener('visibilitychange', onVis); startTimer() })
+  onMounted(() => {
+    document.addEventListener('visibilitychange', onVis)
+    if (!document.hidden) startTimer()
+  })
   onUnmounted(() => { document.removeEventListener('visibilitychange', onVis); stopTimer() })
 }

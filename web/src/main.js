@@ -1,9 +1,8 @@
-import { createApp } from 'vue'
-import App from './App.vue'
-import Vant from 'vant'
 import 'vant/lib/index.css'
 import './styles/theme.css'
+import { createApp } from 'vue'
 import { router } from './router.js'
+import App from './App.vue'
 
 createApp(App)
   .use(router)
