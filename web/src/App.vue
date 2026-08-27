@@ -51,7 +51,10 @@ function logout() {
 
   <div v-else class="app-shell">
     <aside class="sidebar">
-      <div class="brand">SeedPilot</div>
+      <div class="brand">
+        <span class="logo-tile" style="width:26px;height:26px;font-size:15px;border-radius:7px">🌱</span>
+        <span>SeedPilot</span>
+      </div>
       <nav class="nav-list">
         <template v-for="group in navGroups" :key="group.title()">
           <div class="nav-group-title">{{ group.title() }}</div>
@@ -103,7 +106,7 @@ function logout() {
   height: 100vh;
   border-right: 1px solid var(--sp-border);
 }
-.brand { font-weight: 700; font-size: 18px; padding: 20px 22px 16px; color: var(--sp-text); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; padding: 20px 22px 16px; color: var(--sp-text); }
 .nav-list { flex: 1; padding: 6px 12px; display: flex; flex-direction: column; gap: 2px; }
 .nav-group-title {
   font-size: 11px;
