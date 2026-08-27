@@ -6,3 +6,5 @@ internal/web/dist/*
 !internal/web/dist/index.html
 seedpilot.key
 *.key
+
+.superpowers/
