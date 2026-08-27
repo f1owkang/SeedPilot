@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { Chart, BarController, BarElement, LinearScale, CategoryScale, Legend, Tooltip } from 'chart.js'
+import { t } from '../i18n/index.js'
 
 Chart.register(BarController, BarElement, LinearScale, CategoryScale, Legend, Tooltip)
 
@@ -26,14 +27,14 @@ function render() {
       labels: props.labels,
       datasets: [
         {
-          label: 'pushed',
+          label: t('dashboard.f_pushed'),
           data: props.pushed,
           backgroundColor: cssVar('--sp-success', '#10b981'),
           borderColor: cssVar('--sp-success', '#10b981'),
           borderWidth: 1
         },
         {
-          label: 'failed',
+          label: t('dashboard.f_failed'),
           data: props.failed,
           backgroundColor: cssVar('--sp-danger', '#dc2626'),
           borderColor: cssVar('--sp-danger', '#dc2626'),
