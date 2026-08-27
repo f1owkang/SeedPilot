@@ -31,8 +31,11 @@ function fmtSize(n) {
   const digits = i === 0 || v >= 100 ? 0 : v >= 10 ? 1 : 2
   return `${v.toFixed(digits)} ${units[i]}`
 }
-function tagType(s) {
-  return s === 'pushed' ? 'success' : s === 'failed' ? 'danger' : 'warning'
+function badgeClass(s) {
+  return s === 'pushed' ? 'b-ok' : s === 'failed' ? 'b-err' : s === 'matched' ? 'b-run' : 'b-warn'
+}
+function statusLabel(s) {
+  return t(`dashboard.f_${s}`) || s
 }
 function allCount() {
   return (props.counts.pushed || 0) + (props.counts.failed || 0) + (props.counts.skipped || 0)
@@ -95,15 +98,16 @@ onUnmounted(() => io?.disconnect())
     <van-empty v-if="loadedOnce && visible().length === 0" :description="t('dashboard.emptyFiltered')" />
 
     <div class="sp-cards">
-      <van-cell-group inset>
-        <van-cell v-for="(r, i) in visible()" :key="r.info_hash + r.created_at + i"
-                  :title="r.title" :label="`${fmtSize(r.size_bytes)} · ${fmt(r.created_at)}`">
-          <template #value><van-tag :type="tagType(r.status)" size="medium">{{ r.status }}</van-tag></template>
-        </van-cell>
-      </van-cell-group>
+      <div v-for="(r, i) in visible()" :key="r.info_hash + r.created_at + i" class="sp-card mob-row">
+        <div class="mob-head">
+          <span class="cell-strong mob-title">{{ r.title }}</span>
+          <span class="sp-badge" :class="badgeClass(r.status)">{{ statusLabel(r.status) }}</span>
+        </div>
+        <div class="mob-meta">{{ fmtSize(r.size_bytes) }} · {{ fmt(r.created_at) }}</div>
+      </div>
     </div>
 
-    <div class="sp-table" style="--cols: 1fr 90px 90px 170px 1fr">
+    <div class="sp-table" style="--cols: 1fr 90px 110px 170px 1fr">
       <div class="sp-table-head sp-grid">
         <span>{{ t('dashboard.colTitle') }}</span><span>{{ t('dashboard.colSize') }}</span>
         <span>{{ t('dashboard.colStatus') }}</span><span>{{ t('dashboard.colTime') }}</span>
@@ -112,7 +116,7 @@ onUnmounted(() => io?.disconnect())
       <div v-for="(r, i) in visible()" :key="'d' + r.info_hash + r.created_at + i" class="sp-row sp-grid">
         <span class="cell-strong">{{ r.title }}</span>
         <span>{{ fmtSize(r.size_bytes) }}</span>
-        <span><van-tag :type="tagType(r.status)" size="medium">{{ r.status }}</van-tag></span>
+        <span><span class="sp-badge" :class="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></span>
         <span class="cell-sub">{{ fmt(r.created_at) }}</span>
         <span class="cell-sub msg">{{ r.message }}</span>
       </div>
@@ -135,5 +139,9 @@ onUnmounted(() => io?.disconnect())
 }
 .msg { display: inline-block; max-width: 280px; }
 .sentinel { height: 1px; }
+.mob-row { margin: 0 12px 10px; }
+.mob-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mob-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mob-meta { margin-top: 6px; font-size: 12px; color: var(--sp-text-3); }
 .sp-grid { display: grid; grid-template-columns: var(--cols); gap: 12px; }
 </style>

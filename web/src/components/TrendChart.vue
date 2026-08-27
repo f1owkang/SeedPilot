@@ -28,15 +28,15 @@ function render() {
         {
           label: 'pushed',
           data: props.pushed,
-          backgroundColor: cssVar('--sp-success', '#07c160'),
-          borderColor: cssVar('--sp-success', '#07c160'),
+          backgroundColor: cssVar('--sp-success', '#10b981'),
+          borderColor: cssVar('--sp-success', '#10b981'),
           borderWidth: 1
         },
         {
           label: 'failed',
           data: props.failed,
-          backgroundColor: cssVar('--sp-danger', '#ee0a24'),
-          borderColor: cssVar('--sp-danger', '#ee0a24'),
+          backgroundColor: cssVar('--sp-danger', '#dc2626'),
+          borderColor: cssVar('--sp-danger', '#dc2626'),
           borderWidth: 1
         }
       ]
@@ -45,15 +45,15 @@ function render() {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        x: { stacked: true, ticks: { color: cssVar('--sp-text-sub', '#969799') }, grid: { display: false } },
+        x: { stacked: true, ticks: { color: cssVar('--sp-text-sub', '#5c6470') }, grid: { display: false } },
         y: {
           stacked: true,
           beginAtZero: true,
-          ticks: { precision: 0, color: cssVar('--sp-text-sub', '#969799') },
-          grid: { color: cssVar('--sp-border', '#ebedf0') }
+          ticks: { precision: 0, color: cssVar('--sp-text-sub', '#5c6470') },
+          grid: { color: 'rgba(127,127,127,.12)' }
         }
       },
-      plugins: { legend: { labels: { color: cssVar('--sp-text', '#323233'), boxWidth: 12 } } }
+      plugins: { legend: { labels: { color: cssVar('--sp-text', '#1a1d21'), boxWidth: 12 } } }
     }
   })
 }
@@ -77,7 +77,8 @@ onUnmounted(() => {
 <style scoped>
 .trend-box {
   background: var(--sp-card);
-  border-radius: 12px;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   padding: 16px;
   height: 260px;

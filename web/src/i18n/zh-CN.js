@@ -14,7 +14,7 @@ export default {
     st_netNew: '新匹配', st_netTotal: '节点总数',
     opTitle: '辅种操作', lastRun: '上次运行', runNow: '立即辅种', runBtn: '执行',
     recentTitle: '最近结果',
-    fAll: '全部', f_pushed: '成功', f_failed: '失败', f_skipped: '跳过',
+    fAll: '全部', f_pushed: '成功', f_failed: '失败', f_skipped: '跳过', f_matched: '已匹配',
     kwPlaceholder: '按标题过滤（当前页）', emptyFiltered: '没有匹配的结果',
     trendTitle: '近 14 天走势',
     colTitle: '标题', colSize: '大小', colStatus: '状态', colTime: '时间', colInfo: '信息',
