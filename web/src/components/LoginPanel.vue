@@ -105,5 +105,4 @@ async function copyCmd() {
 .cmd-row code { flex:1; font-size:11px; word-break:break-all; }
 .copy-btn { color:#1989fa; cursor:pointer; white-space:nowrap; }
 .eye { cursor:pointer; display:inline-flex; align-items:center; }
-@media (prefers-color-scheme: dark) { /* Task 4 接入变量后此段删除 */ }
 </style>

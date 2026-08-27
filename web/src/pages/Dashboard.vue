@@ -76,7 +76,7 @@ async function run() {
     showToast(t('dashboard.runQueued'))
     setTimeout(refresh, 2000)
   } catch (e) {
-    showToast(e.message)
+    showToast(e.message || t('common.refreshFailed'))
   } finally {
     running.value = false
   }
@@ -137,7 +137,7 @@ async function run() {
   color: var(--sp-text-sub);
   margin: 0 4px 8px;
 }
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .stat-grid {
     grid-template-columns: repeat(2, 1fr);
   }

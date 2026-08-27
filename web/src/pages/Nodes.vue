@@ -59,7 +59,7 @@ onMounted(refresh)
 </template>
 
 <style scoped>
-.time { color: #c8c9cc; font-size: 12px; }
+.time { color: var(--sp-text-sub); font-size: 12px; }
 .mono { font-family: ui-monospace, monospace; }
 .sp-grid { display: grid; grid-template-columns: var(--cols); gap: 12px; }
 </style>

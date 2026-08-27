@@ -57,9 +57,7 @@ refresh()
     <van-empty v-if="!loading && torrents.length === 0" :description="t('torrents.empty')" />
     <van-skeleton v-if="loading" title :row="5" style="padding:12px" />
 
-    <p class="tip">{{ t('torrents.tip') }}</p>
-
-    <!-- 移动卡片 -->
+    <!-- mobile cards -->
     <div class="sp-cards">
       <van-cell-group inset>
         <van-cell v-for="x in torrents" :key="x.info_hash" :title="x.name"
@@ -69,7 +67,7 @@ refresh()
       </van-cell-group>
     </div>
 
-    <!-- 桌面表格 -->
+    <!-- desktop table -->
     <div class="sp-table" style="--cols: 1fr 220px 110px 100px">
       <div class="sp-table-head sp-grid">
         <span>{{ t('torrents.colName') }}</span><span>{{ t('torrents.colDownloader') }}</span>
@@ -82,6 +80,8 @@ refresh()
         <span><van-tag :type="stateTag(x.state)" size="medium">{{ x.state }}</van-tag></span>
       </div>
     </div>
+
+    <p class="tip">{{ t('torrents.tip') }}</p>
   </div>
 </template>
 

@@ -18,7 +18,7 @@ onMounted(async () => {
     networkEnabled.value = !!cfg.network_enabled
     bootstrap.value = (cfg.bootstrap || []).join('\n')
   } catch (e) {
-    showToast(e.message)
+    showToast(e.message || t('common.refreshFailed'))
   }
 })
 
@@ -35,7 +35,7 @@ async function save() {
     })
     showToast(t('settings.saved'))
   } catch (e) {
-    showToast(e.message)
+    showToast(e.message || t('common.refreshFailed'))
   } finally {
     saving.value = false
   }
@@ -79,7 +79,7 @@ async function save() {
 
 <style scoped>
 .settings {
-  max-width: 720px;
+  max-width: 560px;
   margin: 0 auto;
 }
 .bootstrap {

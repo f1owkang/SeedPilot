@@ -1,9 +1,11 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { request } from '../api.js'
 import { t } from '../i18n/index.js'
 
+const router = useRouter()
 const step = ref(1)
 const testing = ref(false)
 const saving = ref(false)
@@ -25,7 +27,7 @@ async function testDownloader() {
     if (r.ok) showToast(t('wizard.okDownloader')(r.count))
     else showToast(r.detail || t('wizard.dlFail'))
   } catch (e) {
-    showToast(e.message)
+    showToast(e.message || t('common.refreshFailed'))
   } finally {
     testing.value = false
   }
@@ -38,7 +40,7 @@ async function testSite() {
     if (r.ok) showToast(t('wizard.okSite')(r.count))
     else showToast(r.detail || t('wizard.siteFail'))
   } catch (e) {
-    showToast(e.message)
+    showToast(e.message || t('common.refreshFailed'))
   } finally {
     testing.value = false
   }
@@ -57,8 +59,9 @@ async function complete() {
       }
     })
     showToast(t('wizard.done'))
+    router.push('/dashboard')
   } catch (e) {
-    showToast(e.message)
+    showToast(e.message || t('common.refreshFailed'))
   } finally {
     saving.value = false
   }
@@ -131,7 +134,7 @@ async function complete() {
 
 <style scoped>
 .wizard {
-  max-width: 720px;
+  max-width: 560px;
   margin: 0 auto;
 }
 .steps {

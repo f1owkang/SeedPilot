@@ -33,7 +33,7 @@ export async function request(path, { method = 'GET', body } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body)
     })
   } catch {
-    throw new ApiError('network', '网络异常')
+    throw new ApiError('network', '')
   }
   if (res.status === 401) {
     clearToken()
