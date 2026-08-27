@@ -1,6 +1,8 @@
 export default {
-  common: { confirm: '确定', cancel: '取消', refreshFailed: '刷新失败，稍后自动重试', refreshNow: '刷新', logout: '退出' },
+  common: { confirm: '确定', cancel: '取消', refreshFailed: '刷新失败，稍后自动重试', refreshNow: '刷新', logout: '退出', viewAll: '查看全部' },
   nav: {
+    groupOverview: '概览',
+    groupManage: '管理',
     dashboard: '仪表盘',
     wizard: '向导',
     torrents: '下载器',

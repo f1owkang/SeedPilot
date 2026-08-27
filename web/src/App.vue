@@ -9,14 +9,27 @@ import ThemeToggle from './components/ThemeToggle.vue'
 
 const route = useRoute()
 const token = ref(getToken())
+const appVersion = __APP_VERSION__
 
-const tabs = [
-  { name: 'dashboard', vanIcon: 'wap-home-o', label: () => t('nav.dashboard') },
-  { name: 'wizard', vanIcon: 'guide-o', label: () => t('nav.wizard') },
-  { name: 'torrents', vanIcon: 'down', label: () => t('nav.torrents') },
-  { name: 'settings', vanIcon: 'setting-o', label: () => t('nav.settings') },
-  { name: 'nodes', vanIcon: 'cluster-o', label: () => t('nav.nodes') }
+const navGroups = [
+  {
+    title: () => t('nav.groupOverview'),
+    items: [
+      { name: 'dashboard', vanIcon: 'wap-home-o', label: () => t('nav.dashboard') },
+      { name: 'wizard', vanIcon: 'guide-o', label: () => t('nav.wizard') }
+    ]
+  },
+  {
+    title: () => t('nav.groupManage'),
+    items: [
+      { name: 'torrents', vanIcon: 'down', label: () => t('nav.torrents') },
+      { name: 'settings', vanIcon: 'setting-o', label: () => t('nav.settings') },
+      { name: 'nodes', vanIcon: 'cluster-o', label: () => t('nav.nodes') }
+    ]
+  }
 ]
+
+const tabs = navGroups.flatMap(g => g.items)
 
 function onUnauthorized() {
   token.value = ''
@@ -38,16 +51,21 @@ function logout() {
     <aside class="sidebar">
       <div class="brand">SeedPilot</div>
       <nav class="nav-list">
-        <RouterLink v-for="tab in tabs" :key="tab.name" :to="{ name: tab.name }"
-                    class="nav-item" :class="{ actived: route.name === tab.name }">
-          <van-icon class="nav-icon" :name="tab.vanIcon" />
-          <span>{{ tab.label() }}</span>
-        </RouterLink>
+        <template v-for="group in navGroups" :key="group.title()">
+          <div class="nav-group-title">{{ group.title() }}</div>
+          <RouterLink v-for="tab in group.items" :key="tab.name" :to="{ name: tab.name }"
+                      class="nav-item" :class="{ actived: route.name === tab.name }">
+            <van-icon class="nav-icon" :name="tab.vanIcon" />
+            <span>{{ tab.label() }}</span>
+          </RouterLink>
+        </template>
       </nav>
       <div class="side-foot">
         <ThemeToggle />
+        <span style="flex:1"></span>
         <span class="logout-btn" @click="logout">{{ t('common.logout') }}</span>
       </div>
+      <div class="side-version">v{{ appVersion }}</div>
     </aside>
 
     <header class="mob-topbar">
@@ -82,6 +100,15 @@ function logout() {
 }
 .brand { font-weight: 700; font-size: 18px; padding: 20px 22px 16px; color: var(--sp-text); }
 .nav-list { flex: 1; padding: 6px 12px; display: flex; flex-direction: column; gap: 2px; }
+.nav-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sp-text-3);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  padding: 14px 12px 6px;
+}
+.nav-group-title:first-child { padding-top: 8px; }
 .nav-item {
   display: flex;
   align-items: center;
@@ -97,6 +124,7 @@ function logout() {
 .nav-item.actived { background: var(--sp-thead); color: var(--sp-primary); border-left-color: var(--sp-primary); }
 .nav-icon { font-size: 18px; }
 .side-foot { padding: 14px 18px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--sp-border); }
+.side-version { font-size: 12px; color: var(--sp-text-3); padding: 0 20px 12px; user-select: none; }
 .mob-topbar { display: none; }
 .tabbar-mob { display: none; }
 .content { flex: 1; padding: 20px 24px 60px; max-width: 1200px; margin: 0 auto; width: 100%; box-sizing: border-box; min-width: 0; }
