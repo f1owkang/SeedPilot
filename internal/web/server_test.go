@@ -18,20 +18,20 @@ type fakeBackend struct {
 	resultsTotal int
 	resultsQs    []web.ResultsFilter
 	mappings     []store.MappingRecord
-	snap        web.Snapshot
-	dlProbes    []web.DownloaderTest
-	siteProbes  []web.SiteTest
-	applies     []web.WizardPayload
-	dlResult    web.TestResult
-	siteResult  web.TestResult
-	applyErr    error
-	settings    []web.SettingsPayload
-	torrents    []web.DownloaderTorrent
-	settingsErr error
-	view        web.ConfigView
+	snap         web.Snapshot
+	dlProbes     []web.DownloaderTest
+	siteProbes   []web.SiteTest
+	applies      []web.WizardPayload
+	dlResult     web.TestResult
+	siteResult   web.TestResult
+	applyErr     error
+	settings     []web.SettingsPayload
+	torrents     []web.DownloaderTorrent
+	settingsErr  error
+	view         web.ConfigView
 }
 
-func (f *fakeBackend) Snapshot() web.Snapshot                         { return f.snap }
+func (f *fakeBackend) Snapshot() web.Snapshot { return f.snap }
 func (f *fakeBackend) RecentResults(flt web.ResultsFilter) ([]store.ReseedResult, int) {
 	f.resultsQs = append(f.resultsQs, flt)
 	return f.results, f.resultsTotal
