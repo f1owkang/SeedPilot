@@ -2,6 +2,8 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { request, ApiError } from '../api.js'
 import { t } from '../i18n/index.js'
+import { fmtSize, fmtTime } from '../utils/format.js'
+import { resultTagType, resultStatusLabel } from '../utils/status.js'
 
 const props = defineProps({
   counts: { type: Object, default: () => ({}) }
@@ -19,24 +21,6 @@ let io = null
 let busy = false
 let seq = 0
 
-function fmt(s) {
-  return s ? new Date(s).toLocaleString() : '-'
-}
-function fmtSize(n) {
-  if (!n || n <= 0) return '-'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let v = n
-  let i = 0
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
-  const digits = i === 0 || v >= 100 ? 0 : v >= 10 ? 1 : 2
-  return `${v.toFixed(digits)} ${units[i]}`
-}
-function badgeClass(s) {
-  return s === 'pushed' ? 'b-ok' : s === 'failed' ? 'b-err' : s === 'matched' ? 'b-run' : 'b-warn'
-}
-function statusLabel(s) {
-  return t(`dashboard.f_${s}`) || s
-}
 function allCount() {
   return (props.counts.pushed || 0) + (props.counts.failed || 0) + (props.counts.skipped || 0)
 }
@@ -93,18 +77,19 @@ onUnmounted(() => io?.disconnect())
         {{ key === '' ? t('dashboard.fAll') : t(`dashboard.f_${key}`) }}
         <em v-if="badgeOf(key) !== ''">{{ badgeOf(key) }}</em>
       </button>
-      <input v-model="keyword" class="kw" :placeholder="t('dashboard.kwPlaceholder')" />
+      <van-search v-model="keyword" class="filters-search" :placeholder="t('dashboard.kwPlaceholder')" />
     </div>
     <van-empty v-if="loadedOnce && visible().length === 0" :description="t('dashboard.emptyFiltered')" />
 
     <div class="sp-cards">
-      <div v-for="(r, i) in visible()" :key="r.info_hash + r.created_at + i" class="sp-card mob-row">
-        <div class="mob-head">
-          <span class="cell-strong mob-title">{{ r.title }}</span>
-          <span class="sp-badge" :class="badgeClass(r.status)">{{ statusLabel(r.status) }}</span>
-        </div>
-        <div class="mob-meta">{{ fmtSize(r.size_bytes) }} · {{ fmt(r.created_at) }}</div>
-      </div>
+      <van-cell-group inset>
+        <van-cell v-for="(r, i) in visible()" :key="r.info_hash + r.created_at + i"
+                  :title="r.title" :label="`${fmtSize(r.size_bytes)} · ${fmtTime(r.created_at)}`">
+          <template #value>
+            <van-tag round :type="resultTagType(r.status)" size="medium">{{ resultStatusLabel(r.status, t) }}</van-tag>
+          </template>
+        </van-cell>
+      </van-cell-group>
     </div>
 
     <div class="sp-table" style="--cols: 1fr 90px 110px 170px 1fr">
@@ -116,8 +101,8 @@ onUnmounted(() => io?.disconnect())
       <div v-for="(r, i) in visible()" :key="'d' + r.info_hash + r.created_at + i" class="sp-row sp-grid">
         <span class="cell-strong">{{ r.title }}</span>
         <span>{{ fmtSize(r.size_bytes) }}</span>
-        <span><span class="sp-badge" :class="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></span>
-        <span class="cell-sub">{{ fmt(r.created_at) }}</span>
+        <span><van-tag round :type="resultTagType(r.status)" size="medium">{{ resultStatusLabel(r.status, t) }}</van-tag></span>
+        <span class="cell-sub">{{ fmtTime(r.created_at) }}</span>
         <span class="cell-sub msg">{{ r.message }}</span>
       </div>
     </div>
@@ -133,15 +118,7 @@ onUnmounted(() => io?.disconnect())
 }
 .chip.on { color: var(--sp-primary); border-color: var(--sp-primary); }
 .chip em { font-style: normal; opacity: .7; margin-left: 2px; }
-.kw {
-  flex: 1; min-width: 140px; border: 1px solid var(--sp-border); border-radius: 8px;
-  background: var(--sp-card); color: var(--sp-text); padding: 6px 10px; font-size: 13px; outline: none;
-}
+.filters-search { flex: 1 1 200px; min-width: 140px; }
 .msg { display: inline-block; max-width: 280px; }
 .sentinel { height: 1px; }
-.mob-row { margin: 0 12px 10px; }
-.mob-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.mob-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mob-meta { margin-top: 6px; font-size: 12px; color: var(--sp-text-3); }
-.sp-grid { display: grid; grid-template-columns: var(--cols); gap: 12px; }
 </style>
