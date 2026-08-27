@@ -6,6 +6,8 @@ import { usePolling } from '../composables/usePolling.js'
 import ResultTable from '../components/ResultTable.vue'
 import TrendChart from '../components/TrendChart.vue'
 import { t } from '../i18n/index.js'
+import { fmtTime } from '../utils/format.js'
+import { resultTagType, resultStatusLabel } from '../utils/status.js'
 
 const DAYS = 14
 const status = ref({})
@@ -26,10 +28,6 @@ const countsForTable = computed(() => ({
   failed: status.value.failed,
   skipped: status.value.skipped
 }))
-
-function fmt(s) {
-  return s ? new Date(s).toLocaleString() : '-'
-}
 
 async function buildTrend() {
   try {
@@ -83,13 +81,6 @@ async function run() {
     running.value = false
   }
 }
-
-function badgeClass(s) {
-  return s === 'pushed' ? 'b-ok' : s === 'failed' ? 'b-err' : s === 'matched' ? 'b-run' : 'b-warn'
-}
-function statusLabel(s) {
-  return t(`dashboard.f_${s}`) || s
-}
 </script>
 
 <template>
@@ -112,7 +103,7 @@ function statusLabel(s) {
           <van-button type="primary" block :loading="running" @click="run">{{ t('dashboard.runBtn') }}</van-button>
           <div class="op-line">
             <span>{{ t('dashboard.lastRun') }}</span>
-            <b>{{ fmt(status.last_run) }}</b>
+            <b>{{ fmtTime(status.last_run) }}</b>
           </div>
         </div>
 
@@ -124,9 +115,9 @@ function statusLabel(s) {
           <div v-for="(r, i) in recent" :key="r.info_hash + r.created_at + i" class="mini-item">
             <div class="mini-row">
               <span class="mini-title">{{ r.title }}</span>
-              <span class="sp-badge" :class="badgeClass(r.status)">{{ statusLabel(r.status) }}</span>
+              <van-tag round :type="resultTagType(r.status)" size="medium">{{ resultStatusLabel(r.status, t) }}</van-tag>
             </div>
-            <div class="mini-time">{{ fmt(r.created_at) }}</div>
+            <div class="mini-time">{{ fmtTime(r.created_at) }}</div>
           </div>
         </div>
       </aside>
@@ -152,7 +143,9 @@ function statusLabel(s) {
   padding: 14px 8px;
   text-align: center;
   box-shadow: var(--shadow-card);
+  transition: box-shadow .2s;
 }
+.stat-card:hover { box-shadow: var(--shadow-card-hover); }
 .stat-value {
   font-size: 26px;
   font-weight: 700;
