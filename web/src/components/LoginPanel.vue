@@ -100,16 +100,6 @@ async function copyCmd() {
   gap: 10px;
   margin-bottom: 2px;
 }
-.logo-tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--sp-primary-soft);
-  font-size: 22px;
-}
 .login-title {
   margin: 0;
   font-size: 20px;
