@@ -4,6 +4,7 @@ docs/superpowers/
 opencode/
 internal/web/dist/*
 !internal/web/dist/index.html
+!internal/web/dist/assets/
 seedpilot.key
 *.key
 

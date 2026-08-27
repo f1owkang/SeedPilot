@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { showToast } from 'vant'
-import { setToken, clearToken, getToken, request, ApiError } from '../api.js'
+import { setToken, clearToken, request, ApiError } from '../api.js'
 import { t } from '../i18n/index.js'
 
 const emit = defineEmits(['ok'])

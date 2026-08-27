@@ -112,7 +112,7 @@ func TestResultsAndRecordsLists(t *testing.T) {
 }
 
 func TestGetResultsParsesFilter(t *testing.T) {
-	fb := &fakeBackend{}
+	fb := &fakeBackend{resultsTotal: 7}
 	h := web.New(fb, testToken)
 	req := httptest.NewRequest("GET", "/api/results?status=failed&limit=20&offset=40", nil)
 	req.Header.Set("X-SeedPilot-Token", testToken)
@@ -135,11 +135,15 @@ func TestGetResultsParsesFilter(t *testing.T) {
 	if fb.resultsQs[1].Status != "" {
 		t.Fatalf("bogus status must normalize to empty, got %q", fb.resultsQs[1].Status)
 	}
-	// 响应体含 total
-	var body map[string]json.RawMessage
-	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	if !strings.Contains(string(body["total"]), "0") && len(body["total"]) == 0 {
-		t.Fatal("missing total field")
+	// 响应体 total 为后端返回的已知值
+	var body struct {
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if body.Total != 7 {
+		t.Fatalf("total = %d, want 7", body.Total)
 	}
 }
 
