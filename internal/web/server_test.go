@@ -13,9 +13,11 @@ import (
 )
 
 type fakeBackend struct {
-	triggers    int
-	results     []store.ReseedResult
-	mappings    []store.MappingRecord
+	triggers     int
+	results      []store.ReseedResult
+	resultsTotal int
+	resultsQs    []web.ResultsFilter
+	mappings     []store.MappingRecord
 	snap        web.Snapshot
 	dlProbes    []web.DownloaderTest
 	siteProbes  []web.SiteTest
@@ -30,7 +32,10 @@ type fakeBackend struct {
 }
 
 func (f *fakeBackend) Snapshot() web.Snapshot                         { return f.snap }
-func (f *fakeBackend) RecentResults(limit int) []store.ReseedResult   { return f.results }
+func (f *fakeBackend) RecentResults(flt web.ResultsFilter) ([]store.ReseedResult, int) {
+	f.resultsQs = append(f.resultsQs, flt)
+	return f.results, f.resultsTotal
+}
 func (f *fakeBackend) RecentMappings(limit int) []store.MappingRecord { return f.mappings }
 func (f *fakeBackend) TriggerPass(ctx context.Context) error          { f.triggers++; return nil }
 func (f *fakeBackend) DownloaderTorrents(ctx context.Context) []web.DownloaderTorrent {
@@ -103,6 +108,38 @@ func TestResultsAndRecordsLists(t *testing.T) {
 	_, body = get(t, h, "/api/records", testToken)
 	if len(body["records"].([]any)) != 1 {
 		t.Fatal("records missing")
+	}
+}
+
+func TestGetResultsParsesFilter(t *testing.T) {
+	fb := &fakeBackend{}
+	h := web.New(fb, testToken)
+	req := httptest.NewRequest("GET", "/api/results?status=failed&limit=20&offset=40", nil)
+	req.Header.Set("X-SeedPilot-Token", testToken)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if len(fb.resultsQs) != 1 {
+		t.Fatal("backend not called")
+	}
+	got := fb.resultsQs[0]
+	if got.Status != "failed" || got.Limit != 20 || got.Offset != 40 {
+		t.Fatalf("filter = %+v", got)
+	}
+	// 白名单外 status 归一化为空
+	req2 := httptest.NewRequest("GET", "/api/results?status=bogus", nil)
+	req2.Header.Set("X-SeedPilot-Token", testToken)
+	h.ServeHTTP(httptest.NewRecorder(), req2)
+	if fb.resultsQs[1].Status != "" {
+		t.Fatalf("bogus status must normalize to empty, got %q", fb.resultsQs[1].Status)
+	}
+	// 响应体含 total
+	var body map[string]json.RawMessage
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	if !strings.Contains(string(body["total"]), "0") && len(body["total"]) == 0 {
+		t.Fatal("missing total field")
 	}
 }
 

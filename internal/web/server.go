@@ -30,9 +30,20 @@ type DownloaderTorrent struct {
 	State      string `json:"state"`
 }
 
+type ResultsFilter struct {
+	Status string
+	Limit  int
+	Offset int
+}
+
+var validResultStatuses = map[string]bool{
+	store.StatusPushed: true, store.StatusFailed: true,
+	store.StatusSkipped: true, store.StatusMatched: true,
+}
+
 type Backend interface {
 	Snapshot() Snapshot
-	RecentResults(limit int) []store.ReseedResult
+	RecentResults(f ResultsFilter) ([]store.ReseedResult, int)
 	RecentMappings(limit int) []store.MappingRecord
 	TriggerPass(ctx context.Context) error
 	TestDownloader(ctx context.Context, d DownloaderTest) TestResult
@@ -50,8 +61,8 @@ func New(b Backend, token string) http.Handler {
 		writeJSON(w, http.StatusOK, b.Snapshot())
 	})))
 	api.Handle("GET /api/results", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		limit := parseLimit(r, 50)
-		writeJSON(w, http.StatusOK, map[string]any{"results": b.RecentResults(limit)})
+		rows, total := b.RecentResults(parseResultsFilter(r))
+		writeJSON(w, http.StatusOK, map[string]any{"results": rows, "total": total})
 	})))
 	api.Handle("GET /api/records", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := parseLimit(r, 100)
@@ -139,6 +150,23 @@ func parseLimit(r *http.Request, def int) int {
 	}
 	if n > 200 {
 		n = 200
+	}
+	return n
+}
+
+func parseResultsFilter(r *http.Request) ResultsFilter {
+	q := r.URL.Query()
+	st := q.Get("status")
+	if !validResultStatuses[st] {
+		st = ""
+	}
+	return ResultsFilter{Status: st, Limit: parseLimit(r, 50), Offset: parseOffset(q.Get("offset"))}
+}
+
+func parseOffset(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return 0
 	}
 	return n
 }

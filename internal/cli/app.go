@@ -122,13 +122,17 @@ func (a *App) Snapshot() Snapshot {
 	return snap
 }
 
-func (a *App) RecentResults(limit int) []store.ReseedResult {
-	rows, _, err := a.store.ListResults(context.Background(), store.ResultsQuery{Limit: clampListLimit(limit)})
+func (a *App) RecentResults(f web.ResultsFilter) ([]store.ReseedResult, int) {
+	return a.listResults(store.ResultsQuery{Status: f.Status, Limit: f.Limit, Offset: f.Offset})
+}
+
+func (a *App) listResults(q store.ResultsQuery) ([]store.ReseedResult, int) {
+	rows, total, err := a.store.ListResults(context.Background(), q)
 	if err != nil {
 		a.logger.Warn("list results failed", "err", err)
-		return nil
+		return nil, 0
 	}
-	return rows
+	return rows, total
 }
 
 func (a *App) RecentMappings(limit int) []store.MappingRecord {

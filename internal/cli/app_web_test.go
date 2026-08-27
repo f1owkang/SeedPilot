@@ -50,18 +50,6 @@ func TestSnapshotCountsAfterUpserts(t *testing.T) {
 	}
 }
 
-func TestRecentResultsClampLimit(t *testing.T) {
-	app, st := newWebTestApp(t)
-	ctx := context.Background()
-	for i := 0; i < 3; i++ {
-		_ = st.UpsertResult(ctx, store.ReseedResult{InfoHash: string(rune('a'+i)) + strings.Repeat("0", 31), Source: store.SourceLocal, MatchedHash: "", Status: store.StatusSkipped})
-	}
-	got := app.RecentResults(-5)
-	if len(got) != 3 {
-		t.Fatalf("negative limit must clamp to all, got %d", len(got))
-	}
-}
-
 func TestRecentMappingsClampLimit(t *testing.T) {
 	app, st := newWebTestApp(t)
 	ctx := context.Background()
