@@ -1,5 +1,5 @@
 export default {
-  common: { confirm: '确定', cancel: '取消', refreshFailed: '刷新失败，稍后自动重试', refreshNow: '刷新', logout: '退出', viewAll: '查看全部' },
+  common: { confirm: '确定', cancel: '取消', refreshFailed: '刷新失败，稍后自动重试', refreshNow: '刷新', logout: '退出', viewAll: '查看全部', copied: '已复制' },
   nav: {
     groupOverview: '概览',
     groupManage: '管理',
@@ -12,8 +12,8 @@ export default {
   dashboard: {
     st_pushed: '辅种成功', st_failed: '失败', st_skipped: '跳过',
     st_netNew: '新匹配', st_netTotal: '节点总数',
-    opTitle: '辅种操作', lastRun: '上次运行', runNow: '立即辅种', runBtn: '执行',
-    recentTitle: '最近结果',
+    lastRun: '上次运行', runBtn: '立即辅种',
+    recentTitle: '最近结果', recentMini: '最近辅种',
     fAll: '全部', f_pushed: '成功', f_failed: '失败', f_skipped: '跳过', f_matched: '已匹配',
     kwPlaceholder: '按标题过滤（当前页）', emptyFiltered: '没有匹配的结果',
     trendTitle: '近 14 天走势',
@@ -44,9 +44,16 @@ export default {
     updated: '更新于',
     empty: '未获取到种子',
     colName: '名称',
+    colHash: 'Hash',
     colDownloader: '下载器',
     colSize: '大小',
     colState: '状态',
+    st_seeding: '做种中',
+    st_downloading: '下载中',
+    st_paused: '已暂停',
+    st_unknown: '未知',
+    copyHash: '复制 Hash',
+    searchPh: '搜索名称或 Hash',
     tip: '数据来自各下载器的实时状态，无法连接时对应下载器条目会被跳过'
   },
   nodes: {

@@ -69,14 +69,15 @@ async function complete() {
 </script>
 
 <template>
-  <div>
+  <div class="form-wrap">
     <van-steps :active="step - 1" class="steps">
       <van-step>{{ t('wizard.stepDownloader') }}</van-step>
       <van-step>{{ t('wizard.stepSite') }}</van-step>
       <van-step>{{ t('wizard.stepSched') }}</van-step>
     </van-steps>
 
-    <van-cell-group v-if="step === 1" inset :title="t('wizard.dlTitle')">
+    <div v-if="step === 1" class="form-card">
+      <div class="card-title">{{ t('wizard.dlTitle') }}</div>
       <van-field v-model="dl.type" readonly :label="t('wizard.dlType')">
         <template #input>
           <van-radio-group v-model="dl.type" direction="horizontal">
@@ -88,52 +89,52 @@ async function complete() {
       <van-field v-model="dl.url" :label="t('wizard.dlUrl')" placeholder="http://127.0.0.1:8080" />
       <van-field v-model="dl.username" :label="t('wizard.dlUser')" placeholder="admin" />
       <van-field v-model="dl.password" type="password" :label="t('wizard.dlPass')" :placeholder="t('wizard.dlPassPh')" />
-      <van-cell :title="t('wizard.dlTest')">
-        <template #default>
-          <van-button size="small" :loading="testing" @click="testDownloader">{{ t('wizard.testBtn') }}</van-button>
-        </template>
-      </van-cell>
-      <van-cell>
-        <template #default>
-          <van-button type="primary" block @click="step = 2">{{ t('wizard.next') }}</van-button>
-        </template>
-      </van-cell>
-    </van-cell-group>
+      <div class="form-actions">
+        <van-button plain :loading="testing" @click="testDownloader">{{ t('wizard.testBtn') }}</van-button>
+        <span class="spacer"></span>
+        <van-button type="primary" @click="step = 2">{{ t('wizard.next') }}</van-button>
+      </div>
+    </div>
 
-    <van-cell-group v-if="step === 2" inset :title="t('wizard.siteTitle')">
+    <div v-if="step === 2" class="form-card">
+      <div class="card-title">{{ t('wizard.siteTitle') }}</div>
       <van-field v-model="site.name" :label="t('wizard.siteName')" :placeholder="t('wizard.siteNamePh')" />
       <van-field v-model="site.base_url" :label="t('wizard.siteUrl')" placeholder="https://xxx.org" />
       <van-field v-model="site.cookie" :label="t('wizard.cookie')" :placeholder="t('wizard.cookiePh')" />
       <van-field v-model="site.search_path" :label="t('wizard.searchPath')" placeholder="/torrents.php?search={title}" />
       <van-field v-model="site.download_path" :label="t('wizard.downloadPath')" placeholder="/download.php?id={id}" />
-      <van-cell :title="t('wizard.siteTest')">
-        <template #default>
-          <van-button size="small" :loading="testing" @click="testSite">{{ t('wizard.testBtn') }}</van-button>
-        </template>
-      </van-cell>
-      <van-cell>
-        <template #default>
-          <van-button block style="margin-bottom: 8px" @click="step = 1">{{ t('wizard.prev') }}</van-button>
-          <van-button type="primary" block @click="step = 3">{{ t('wizard.next') }}</van-button>
-        </template>
-      </van-cell>
-    </van-cell-group>
+      <div class="form-actions">
+        <van-button plain :loading="testing" @click="testSite">{{ t('wizard.testBtn') }}</van-button>
+        <span class="spacer"></span>
+        <van-button plain @click="step = 1">{{ t('wizard.prev') }}</van-button>
+        <van-button type="primary" @click="step = 3">{{ t('wizard.next') }}</van-button>
+      </div>
+    </div>
 
-    <van-cell-group v-if="step === 3" inset :title="t('wizard.schedTitle')">
+    <div v-if="step === 3" class="form-card">
+      <div class="card-title">{{ t('wizard.schedTitle') }}</div>
       <van-field v-model="cfg.interval_minutes" type="number" :label="t('settings.interval')" :placeholder="t('settings.intervalPh')" />
       <van-field v-model="cfg.data_root" :label="t('settings.dataRoot')" :placeholder="t('settings.dataRootPh')" />
-      <van-cell>
-        <template #default>
-          <van-button block style="margin-bottom: 8px" @click="step = 2">{{ t('wizard.prev') }}</van-button>
-          <van-button type="primary" block :loading="saving" @click="complete">{{ t('wizard.finish') }}</van-button>
-        </template>
-      </van-cell>
-    </van-cell-group>
+      <div class="form-actions">
+        <span class="spacer"></span>
+        <van-button plain @click="step = 2">{{ t('wizard.prev') }}</van-button>
+        <van-button type="primary" :loading="saving" @click="complete">{{ t('wizard.finish') }}</van-button>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.form-wrap { width: 100%; }
 .steps {
   margin-bottom: 16px;
+  max-width: 640px;
+  margin-left: auto;
+  margin-right: auto;
+  background: var(--sp-card);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--radius-card);
+  padding: 16px 8px;
 }
+.form-card { margin-left: auto; margin-right: auto; }
 </style>

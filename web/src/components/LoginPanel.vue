@@ -42,7 +42,10 @@ async function copyCmd() {
 <template>
   <div class="login-wrap">
     <div class="login-card">
-      <h1 class="login-title">SeedPilot</h1>
+      <div class="login-brand">
+        <span class="logo-tile">🌱</span>
+        <h1 class="login-title">{{ t('login.title') }}</h1>
+      </div>
       <p class="login-hint">{{ t('login.checkHint') }}</p>
       <van-field v-model="input" :placeholder="t('login.placeholder')" clearable
                  :type="showToken ? 'text' : 'password'" @keyup.enter="enter">
@@ -52,7 +55,7 @@ async function copyCmd() {
           </span>
         </template>
       </van-field>
-      <van-button type="primary" block :loading="checking" style="margin-top:16px" @click="enter">
+      <van-button type="primary" block :loading="checking" style="margin-top:20px" @click="enter">
         {{ t('login.submit') }}
       </van-button>
       <div v-if="errMsg" class="login-error">{{ errMsg }}</div>
@@ -77,32 +80,63 @@ async function copyCmd() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(160deg, #1989fa 0%, #07c160 100%);
+  background:
+    radial-gradient(900px 480px at 50% -80px, var(--sp-primary-soft), transparent 70%),
+    var(--sp-bg);
 }
 .login-card {
-  width: 320px;
-  max-width: 88vw;
-  background: #fff;
+  width: 380px;
+  max-width: 92vw;
+  background: var(--sp-card);
+  border: 1px solid var(--sp-border);
+  border-radius: 16px;
+  padding: 32px;
+  box-shadow: var(--shadow-card-hover);
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+.logo-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
   border-radius: 12px;
-  padding: 28px 20px 24px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+  background: var(--sp-primary-soft);
+  font-size: 22px;
 }
 .login-title {
-  margin: 0 0 4px;
-  text-align: center;
-  color: #323233;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--sp-text);
 }
 .login-hint {
-  margin: 0 0 16px;
+  margin: 0 0 20px;
   text-align: center;
-  color: #969799;
+  color: var(--sp-text-3);
   font-size: 13px;
 }
-.login-error { margin-top:12px; padding:8px 12px; border-radius:8px; background:#fdeced; color:#ee0a24; font-size:13px; }
-.login-hint-toggle { margin-top:14px; text-align:center; color:#969799; font-size:12px; cursor:pointer; user-select:none; }
-.login-guide p { color:#646566; font-size:12px; margin:6px 0; word-break:break-all; }
-.cmd-row { display:flex; align-items:center; gap:8px; background:#f2f3f5; padding:6px 10px; border-radius:6px; }
-.cmd-row code { flex:1; font-size:11px; word-break:break-all; }
-.copy-btn { color:#1989fa; cursor:pointer; white-space:nowrap; }
-.eye { cursor:pointer; display:inline-flex; align-items:center; }
+.login-error {
+  margin-top: 14px; padding: 8px 12px; border-radius: var(--radius-btn);
+  background: #fef2f2; color: #dc2626; font-size: 13px;
+}
+.login-hint-toggle {
+  margin-top: 16px; text-align: center; color: var(--sp-text-3);
+  font-size: 12px; cursor: pointer; user-select: none;
+}
+.login-guide p { color: var(--sp-text-sub); font-size: 12px; margin: 6px 0; word-break: break-all; }
+.cmd-row {
+  display:flex; align-items:center; gap:8px;
+  background: var(--sp-inset); border: 1px solid var(--sp-border);
+  padding:6px 10px; border-radius:6px;
+}
+.cmd-row code { flex:1; font-size:11px; word-break:break-all; color: var(--sp-text-sub); }
+.copy-btn { color:var(--sp-primary); cursor:pointer; white-space:nowrap; }
+.eye { cursor:pointer; display:inline-flex; align-items:center; color: var(--sp-text-3); }
 </style>

@@ -63,6 +63,8 @@
   --van-popup-background: var(--sp-card);
   --van-radius-md: var(--radius-btn);
   --van-radius-lg: var(--radius-card);
+  --van-step-active-color: var(--sp-primary);
+  --van-step-finish-color: var(--sp-primary);
 }
 html[data-theme="dark"] {
   --sp-bg: #0f1419;
@@ -145,6 +147,32 @@ html[data-theme="dark"] .b-warn { color: #fbbf24; background: rgba(251, 191, 36,
 html[data-theme="dark"] .b-err { color: #f87171; background: rgba(248, 113, 113, .14); }
 
 .mono { font-family: var(--font-mono); }
+
+/* page header (borrowed from desktop tool layout) */
+.page-head {
+  margin: 2px 0 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sp-border);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--sp-text);
+}
+
+/* form card shared by wizard/settings */
+.form-card {
+  background: var(--sp-card);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 24px;
+  max-width: 640px;
+  margin-bottom: 16px;
+}
+.form-card .van-field__label { width: 90px; flex: none; }
+.form-card .van-cell { padding-left: 0; padding-right: 0; background: transparent; }
+.form-card .card-title { font-size: 15px; font-weight: 600; color: var(--sp-text); margin-bottom: 14px; }
+.form-actions { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+.form-actions .spacer { flex: 1; }
 
 /* shared desktop table form */
 .sp-cards { display: block; }

@@ -31,6 +31,8 @@ const navGroups = [
 
 const tabs = navGroups.flatMap(g => g.items)
 
+const pageTitle = () => tabs.find(x => x.name === route.name)?.label() || ''
+
 function onUnauthorized() {
   token.value = ''
   showToast(t('login.errUnauthorized'))
@@ -75,7 +77,10 @@ function logout() {
       <span class="logout-btn" @click="logout">{{ t('common.logout') }}</span>
     </header>
 
-    <div class="content"><RouterView /></div>
+    <div class="content">
+      <h1 class="page-head">{{ pageTitle() }}</h1>
+      <RouterView />
+    </div>
 
     <van-tabbar route class="tabbar-mob">
       <van-tabbar-item v-for="tab in tabs" :key="tab.name" :to="{ name: tab.name }" :icon="tab.vanIcon">

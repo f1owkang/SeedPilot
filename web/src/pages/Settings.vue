@@ -43,8 +43,9 @@ async function save() {
 </script>
 
 <template>
-  <div>
-    <van-cell-group inset :title="t('settings.schedTitle')">
+  <div class="form-wrap">
+    <div class="form-card">
+      <div class="card-title">{{ t('settings.schedTitle') }}</div>
       <van-field
         v-model="interval"
         type="number"
@@ -52,9 +53,10 @@ async function save() {
         :placeholder="t('settings.intervalPh')"
       />
       <van-field v-model="dataRoot" :label="t('settings.dataRoot')" :placeholder="t('settings.dataRootPh')" />
-    </van-cell-group>
+    </div>
 
-    <van-cell-group inset :title="t('settings.netTitle')">
+    <div class="form-card">
+      <div class="card-title">{{ t('settings.netTitle') }}</div>
       <van-cell :title="t('settings.netEnable')" center>
         <template #default>
           <van-switch v-model="networkEnabled" size="24px" />
@@ -65,19 +67,17 @@ async function save() {
           <pre class="bootstrap">{{ bootstrap || t('settings.bootstrapEmpty') }}</pre>
         </template>
       </van-cell>
-    </van-cell-group>
+    </div>
 
-    <van-cell-group inset>
-      <van-cell>
-        <template #default>
-          <van-button type="primary" block :loading="saving" @click="save">{{ t('settings.save') }}</van-button>
-        </template>
-      </van-cell>
-    </van-cell-group>
+    <div class="form-card">
+      <van-button type="primary" block :loading="saving" @click="save">{{ t('settings.save') }}</van-button>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.form-wrap { width: 100%; }
+.form-card { margin-left: auto; margin-right: auto; }
 .bootstrap {
   margin: 4px 0 0;
   font-size: 12px;

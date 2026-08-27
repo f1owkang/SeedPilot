@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import { showToast } from 'vant'
 import { request } from '../api.js'
 import { t } from '../i18n/index.js'
 
@@ -12,6 +13,13 @@ function fmt(s) {
 
 function short(v) {
   return v ? v.slice(0, 12) + '…' : '-'
+}
+
+async function copyHash(v) {
+  try {
+    await navigator.clipboard.writeText(v)
+    showToast({ message: t('common.copied'), position: 'bottom' })
+  } catch {}
 }
 
 async function refresh() {
@@ -50,8 +58,14 @@ onMounted(refresh)
       </div>
       <div v-for="r in records" :key="'d'+r.hash_a+r.hash_b" class="sp-row sp-grid">
         <span class="cell-strong">{{ r.title || t('nodes.noTitle') }}</span>
-        <span class="cell-sub mono">{{ short(r.hash_a) }}</span>
-        <span class="cell-sub mono">{{ short(r.hash_b) }}</span>
+        <span class="hash-cell">
+          <span class="cell-sub mono hash-text" :title="r.hash_a">{{ short(r.hash_a) }}</span>
+          <span class="row-ops"><van-icon name="copy-o" class="op-icon" @click="copyHash(r.hash_a)" /></span>
+        </span>
+        <span class="hash-cell">
+          <span class="cell-sub mono hash-text" :title="r.hash_b">{{ short(r.hash_b) }}</span>
+          <span class="row-ops"><van-icon name="copy-o" class="op-icon" @click="copyHash(r.hash_b)" /></span>
+        </span>
         <span class="cell-sub">{{ fmt(r.first_seen) }}</span>
       </div>
     </div>
@@ -60,6 +74,9 @@ onMounted(refresh)
 
 <style scoped>
 .time { color: var(--sp-text-sub); font-size: 12px; }
-.mono { font-family: ui-monospace, monospace; }
+.hash-cell { display:flex; align-items:center; gap:4px; min-width:0; }
+.hash-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.op-icon { cursor:pointer; color:var(--sp-text-3); }
+.op-icon:hover { color:var(--sp-primary); }
 .sp-grid { display: grid; grid-template-columns: var(--cols); gap: 12px; }
 </style>
