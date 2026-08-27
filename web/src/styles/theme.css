@@ -89,6 +89,7 @@ html[data-theme="dark"] {
   --van-toast-background: rgba(50, 56, 64, .95);
   --van-nav-bar-icon-color: var(--sp-text);
 }
+.van-tag--primary { color: #fff; background: var(--sp-info); }
 html { color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark; }
 body {
@@ -154,7 +155,7 @@ body {
 .op-icon:hover { color: var(--sp-primary); }
 
 /* toolbar (list pages) */
-.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; }
+.toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; }
 .toolbar-note { font-size: 12px; color: var(--sp-text-sub); }
 .toolbar-ops { display: flex; align-items: center; gap: 8px; }
 
@@ -163,6 +164,7 @@ body {
   text-align: center; font-size: 12px; color: var(--sp-danger);
   background: #fef2f2; border-radius: 6px; padding: 6px; margin-bottom: 10px;
 }
+html[data-theme="dark"] .fail-tip { background: rgba(248, 113, 113, .14); }
 .tip { color: var(--sp-text-sub); font-size: 12px; text-align: center; margin-top: 12px; }
 
 /* brand logo tile (login + sidebar) */

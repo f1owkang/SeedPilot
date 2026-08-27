@@ -6,7 +6,9 @@ export function resultTagType(s) {
 }
 
 export function resultStatusLabel(s, t) {
-  return t(`dashboard.f_${s}`) || s
+  const key = `dashboard.f_${s}`
+  const v = t(key)
+  return v === key ? s : v
 }
 
 export function torrentTagType(s) {

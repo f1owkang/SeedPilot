@@ -54,7 +54,7 @@ refresh()
         {{ lastRefreshed ? `${t('torrents.updated')} ${lastRefreshed}` : '' }}
       </span>
       <div class="toolbar-ops">
-        <van-search v-model="keyword" :placeholder="t('torrents.searchPh')" style="width: 220px" />
+        <van-search v-model="keyword" :placeholder="t('torrents.searchPh')" style="width: min(220px, 100%)" />
         <van-button size="small" plain @click="refresh">{{ t('common.refreshNow') }}</van-button>
       </div>
     </div>
