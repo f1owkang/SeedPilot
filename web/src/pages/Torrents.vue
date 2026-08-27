@@ -4,6 +4,8 @@ import { showToast } from 'vant'
 import { request } from '../api.js'
 import { usePolling } from '../composables/usePolling.js'
 import { t } from '../i18n/index.js'
+import { fmtSize, copyText } from '../utils/format.js'
+import { torrentTagType, torrentStatusLabel } from '../utils/status.js'
 
 const torrents = ref([])
 const loading = ref(true)
@@ -19,38 +21,13 @@ const filtered = computed(() => {
     x.name?.toLowerCase().includes(kw) || x.info_hash?.toLowerCase().includes(kw))
 })
 
-function fmtSize(n) {
-  if (!n || n <= 0) return '-'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let v = n
-  let i = 0
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
-  const digits = i === 0 || v >= 100 ? 0 : v >= 10 ? 1 : 2
-  return `${v.toFixed(digits)} ${units[i]}`
-}
-
-function badgeClass(s) {
-  if (s === 'seeding') return 'b-ok'
-  if (s === 'downloading') return 'b-run'
-  if (s === 'paused') return 'b-warn'
-  return 'b-mute'
-}
-
-function stateLabel(s) {
-  const key = `torrents.st_${s}`
-  const v = t(key)
-  return v === key ? s : v
-}
-
 function toggle(hash) {
   expanded.value = expanded.value === hash ? '' : hash
 }
 
 async function copyHash(hash) {
-  try {
-    await navigator.clipboard.writeText(hash)
-    showToast({ message: t('common.copied'), position: 'bottom' })
-  } catch {}
+  await copyText(hash)
+  showToast({ message: t('common.copied'), position: 'bottom' })
 }
 
 async function refresh() {
@@ -77,7 +54,7 @@ refresh()
         {{ lastRefreshed ? `${t('torrents.updated')} ${lastRefreshed}` : '' }}
       </span>
       <div class="toolbar-ops">
-        <input v-model="keyword" class="kw" :placeholder="t('torrents.searchPh')" />
+        <van-search v-model="keyword" :placeholder="t('torrents.searchPh')" style="width: 220px" />
         <van-button size="small" plain @click="refresh">{{ t('common.refreshNow') }}</van-button>
       </div>
     </div>
@@ -92,7 +69,7 @@ refresh()
       <van-cell-group inset>
         <van-cell v-for="x in filtered" :key="x.info_hash" :title="x.name"
                   :label="`${x.downloader} · ${fmtSize(x.size)}`">
-          <template #value><span class="sp-badge" :class="badgeClass(x.state)">{{ stateLabel(x.state) }}</span></template>
+          <template #value><van-tag round :type="torrentTagType(x.state)" size="medium">{{ torrentStatusLabel(x.state, t) }}</van-tag></template>
         </van-cell>
       </van-cell-group>
     </div>
@@ -113,7 +90,7 @@ refresh()
           </span>
           <span class="cell-sub">{{ x.downloader }}</span>
           <span>{{ fmtSize(x.size) }}</span>
-          <span><span class="sp-badge" :class="badgeClass(x.state)">{{ stateLabel(x.state) }}</span></span>
+          <span><van-tag round :type="torrentTagType(x.state)" size="medium">{{ torrentStatusLabel(x.state, t) }}</van-tag></span>
           <span class="row-ops expand-cell">
             <van-icon :name="expanded === x.info_hash ? 'arrow-up' : 'arrow-down'"
                       class="op-icon" @click.stop="toggle(x.info_hash)" />
@@ -132,23 +109,8 @@ refresh()
 </template>
 
 <style scoped>
-.toolbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap: 10px; }
-.toolbar-note { font-size:12px; color:var(--sp-text-sub); }
-.toolbar-ops { display:flex; align-items:center; gap:8px; }
-.kw {
-  width: 200px; border: 1px solid var(--sp-border); border-radius: var(--radius-btn);
-  background: var(--sp-card); color: var(--sp-text); padding: 6px 10px; font-size: 13px; outline: none;
-}
-.kw:focus { border-color: var(--sp-primary); }
-.fail-tip { text-align:center; font-size:12px; color:#dc2626; background:#fef2f2;
-            border-radius:6px; padding:6px; margin-bottom:10px; }
 .fade-enter-active,.fade-leave-active { transition:opacity .2s; }
 .fade-enter-from,.fade-leave-to { opacity:0; }
-.sp-grid { display:grid; grid-template-columns:var(--cols); gap:12px; }
-.hash-cell { display:flex; align-items:center; gap:4px; min-width:0; }
-.hash-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.op-icon { cursor:pointer; color:var(--sp-text-3); }
-.op-icon:hover { color:var(--sp-primary); }
 .expand-cell { text-align:right; }
 .sp-detail {
   background: var(--sp-inset);
@@ -158,8 +120,4 @@ refresh()
 .detail-line { display:flex; gap:12px; padding:3px 0; font-size:12px; }
 .detail-k { flex:none; width:70px; color:var(--sp-text-3); }
 .detail-v { color:var(--sp-text-sub); word-break:break-all; }
-.tip { color:var(--sp-text-sub); font-size:12px; text-align:center; margin-top:12px; }
-@media (max-width: 767px) {
-  .kw { display: none; }
-}
 </style>
