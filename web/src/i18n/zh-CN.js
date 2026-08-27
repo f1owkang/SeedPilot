@@ -1,11 +1,29 @@
 export default {
-  common: { confirm: '确定', cancel: '取消', refreshFailed: '刷新失败，稍后自动重试', logout: '退出' },
+  common: { confirm: '确定', cancel: '取消', refreshFailed: '刷新失败，稍后自动重试', refreshNow: '刷新', logout: '退出' },
   nav: {
     dashboard: '仪表盘',
     wizard: '向导',
     torrents: '下载器',
     settings: '设置',
     nodes: '节点'
+  },
+  torrents: {
+    updated: '更新于',
+    empty: '未获取到种子',
+    colName: '名称',
+    colDownloader: '下载器',
+    colSize: '大小',
+    colState: '状态',
+    tip: '数据来自各下载器的实时状态，无法连接时对应下载器条目会被跳过'
+  },
+  nodes: {
+    empty: '暂无映射记录',
+    noTitle: '(无标题)',
+    total: '映射记录总数',
+    colTitle: '标题',
+    colHashA: '哈希 A',
+    colHashB: '哈希 B',
+    colFirstSeen: '首次出现'
   },
   login: {
     title: 'SeedPilot',
