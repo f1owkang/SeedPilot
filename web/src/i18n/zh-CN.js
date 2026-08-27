@@ -1,5 +1,12 @@
 export default {
-  common: { confirm: '确定', cancel: '取消', refreshFailed: '刷新失败，稍后自动重试' },
+  common: { confirm: '确定', cancel: '取消', refreshFailed: '刷新失败，稍后自动重试', logout: '退出' },
+  nav: {
+    dashboard: '仪表盘',
+    wizard: '向导',
+    torrents: '下载器',
+    settings: '设置',
+    nodes: '节点'
+  },
   login: {
     title: 'SeedPilot',
     placeholder: '访问令牌',

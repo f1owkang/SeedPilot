@@ -1,0 +1,64 @@
+:root {
+  --sp-bg: #f7f8fa;
+  --sp-card: #ffffff;
+  --sp-text: #323233;
+  --sp-text-sub: #969799;
+  --sp-border: #ebedf0;
+  --sp-sidebar: #ffffff;
+  --sp-primary: #1989fa;
+  --sp-success: #07c160;
+  --sp-danger: #ee0a24;
+  --sp-warning: #ff976a;
+  --sp-thead: #fafafa;
+  --shadow-card: 0 1px 4px rgba(0, 0, 0, .05);
+  /* vant 映射 */
+  --van-background: var(--sp-bg);
+  --van-background-2: var(--sp-card);
+  --van-cell-background: var(--sp-card);
+  --van-cell-text-color: var(--sp-text);
+  --van-cell-border-color: var(--sp-border);
+  --van-field-label-color: var(--sp-text);
+  --van-nav-bar-background: var(--sp-sidebar);
+  --van-nav-bar-title-text-color: var(--sp-text);
+  --van-nav-bar-height: 48px;
+  --van-tabbar-background: var(--sp-sidebar);
+  --van-tabbar-item-text-color: var(--sp-text-sub);
+  --van-tabs-bottom-bar-color: var(--sp-primary);
+  --van-button-plain-background: transparent;
+}
+html[data-theme="dark"] {
+  --sp-bg: #0f1419;
+  --sp-card: #1b2127;
+  --sp-text: #e8eaed;
+  --sp-text-sub: #8a9099;
+  --sp-border: #2a323b;
+  --sp-sidebar: #161c22;
+  --sp-thead: #20262d;
+  --shadow-card: none;
+  --van-field-input-text-color: var(--sp-text);
+  --van-toast-background: rgba(50, 56, 64, .95);
+  --van-nav-bar-icon-color: var(--sp-text);
+}
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+body {
+  margin: 0;
+  background: var(--sp-bg);
+  color: var(--sp-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  transition: background-color .25s, color .25s;
+}
+
+/* 通用桌面表格形态 */
+.sp-cards { display: block; }
+.sp-table { display: none; background: var(--sp-card); border-radius: 12px; box-shadow: var(--shadow-card); overflow: hidden; }
+.sp-table-head, .sp-row { padding: 12px 16px; align-items: center; }
+.sp-table-head { font-size: 12px; color: var(--sp-text-sub); background: var(--sp-thead); }
+.sp-row { border-top: 1px solid var(--sp-border); min-width: 0; }
+.sp-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-strong { color: var(--sp-text); font-weight: 500; }
+.cell-sub { color: var(--sp-text-sub); font-size: 12px; }
+@media (min-width: 768px) {
+  .sp-cards { display: none; }
+  .sp-table { display: flex; flex-direction: column; }
+}
