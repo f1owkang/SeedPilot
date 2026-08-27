@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -435,14 +436,9 @@ func (a *App) record(ctx context.Context, r store.ReseedResult) {
 func runServe(ctx context.Context, a *App, interval time.Duration, logger *slog.Logger, pass func(context.Context)) error {
 	var webSrv *http.Server
 	if a.cfg.Web.Enabled {
-		token := a.cfg.Web.Token
-		if token == "" {
-			tok, err := web.GenerateToken()
-			if err != nil {
-				return fmt.Errorf("generate web token: %w", err)
-			}
-			token = tok
-			_ = os.WriteFile(filepath.Join(tokenDir(a), "web-token.txt"), []byte(token), 0o600)
+		token, err := resolveWebToken(a.cfg.Web.Token, tokenDir(a))
+		if err != nil {
+			return fmt.Errorf("resolve web token: %w", err)
 		}
 		logger.Info("web ui ready", "url", "http://"+a.cfg.Web.ListenAddr, "token", token)
 		webSrv = &http.Server{
@@ -469,6 +465,32 @@ func runServe(ctx context.Context, a *App, interval time.Duration, logger *slog.
 
 func tokenDir(a *App) string {
 	return filepath.Dir(storePath())
+}
+
+const webTokenFile = "web-token.txt"
+
+// resolveWebToken returns the explicitly configured token, else reuses the
+// persisted one across restarts, else generates and persists a fresh token.
+func resolveWebToken(configured, dir string) (string, error) {
+	if configured != "" {
+		return configured, nil
+	}
+	path := filepath.Join(dir, webTokenFile)
+	if data, err := os.ReadFile(path); err == nil {
+		if tok := strings.TrimSpace(string(data)); tok != "" {
+			return tok, nil
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("read %s: %w", webTokenFile, err)
+	}
+	tok, err := web.GenerateToken()
+	if err != nil {
+		return "", fmt.Errorf("generate web token: %w", err)
+	}
+	if werr := os.WriteFile(path, []byte(tok), 0o600); werr != nil {
+		return "", fmt.Errorf("persist %s: %w", webTokenFile, werr)
+	}
+	return tok, nil
 }
 
 func storePath() string {
