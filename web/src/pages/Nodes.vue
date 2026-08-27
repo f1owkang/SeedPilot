@@ -3,23 +3,18 @@ import { ref, onMounted } from 'vue'
 import { showToast } from 'vant'
 import { request } from '../api.js'
 import { t } from '../i18n/index.js'
+import { fmtTime, copyText } from '../utils/format.js'
 
 const records = ref([])
 const loading = ref(true)
-
-function fmt(s) {
-  return s ? new Date(s).toLocaleString() : '-'
-}
 
 function short(v) {
   return v ? v.slice(0, 12) + '…' : '-'
 }
 
 async function copyHash(v) {
-  try {
-    await navigator.clipboard.writeText(v)
-    showToast({ message: t('common.copied'), position: 'bottom' })
-  } catch {}
+  await copyText(v)
+  showToast({ message: t('common.copied'), position: 'bottom' })
 }
 
 async function refresh() {
@@ -47,7 +42,7 @@ onMounted(refresh)
       <van-cell-group inset>
         <van-cell v-for="r in records" :key="r.hash_a + r.hash_b" :title="r.title || t('nodes.noTitle')"
                   :label="`${short(r.hash_a)} ↔ ${short(r.hash_b)}`">
-          <template #value><span class="time">{{ fmt(r.first_seen) }}</span></template>
+          <template #value><span class="time">{{ fmtTime(r.first_seen) }}</span></template>
         </van-cell>
       </van-cell-group>
     </div>
@@ -66,7 +61,7 @@ onMounted(refresh)
           <span class="cell-sub mono hash-text" :title="r.hash_b">{{ short(r.hash_b) }}</span>
           <span class="row-ops"><van-icon name="copy-o" class="op-icon" @click="copyHash(r.hash_b)" /></span>
         </span>
-        <span class="cell-sub">{{ fmt(r.first_seen) }}</span>
+        <span class="cell-sub">{{ fmtTime(r.first_seen) }}</span>
       </div>
     </div>
   </div>
@@ -74,9 +69,4 @@ onMounted(refresh)
 
 <style scoped>
 .time { color: var(--sp-text-sub); font-size: 12px; }
-.hash-cell { display:flex; align-items:center; gap:4px; min-width:0; }
-.hash-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.op-icon { cursor:pointer; color:var(--sp-text-3); }
-.op-icon:hover { color:var(--sp-primary); }
-.sp-grid { display: grid; grid-template-columns: var(--cols); gap: 12px; }
 </style>
