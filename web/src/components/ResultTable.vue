@@ -11,7 +11,7 @@ const FILTERS = ['', 'pushed', 'failed', 'skipped']
 const filter = ref('')
 const keyword = ref('')
 const items = ref([])
-const total = ref(0)
+const filteredTotal = ref(0)
 const loadedOnce = ref(false)
 const finished = ref(false)
 const sentinel = ref(null)
@@ -35,8 +35,7 @@ function tagType(s) {
   return s === 'pushed' ? 'success' : s === 'failed' ? 'danger' : 'warning'
 }
 function allCount() {
-  return Number(total.value) ||
-    (props.counts.pushed || 0) + (props.counts.failed || 0) + (props.counts.skipped || 0)
+  return (props.counts.pushed || 0) + (props.counts.failed || 0) + (props.counts.skipped || 0)
 }
 function badgeOf(key) {
   if (key === '') return allCount()
@@ -54,8 +53,8 @@ async function load(reset) {
     const r = await request(`/results?${params}`)
     if (mySeq !== seq) return
     items.value = reset ? (r.results || []) : items.value.concat(r.results || [])
-    total.value = r.total || 0
-    finished.value = !reset && items.value.length >= total.value
+    filteredTotal.value = r.total || 0
+    finished.value = !reset && items.value.length >= filteredTotal.value
     loadedOnce.value = true
   } catch (e) {
     if (!(e instanceof ApiError && e.kind === 'unauthorized')) loadedOnce.value = true
