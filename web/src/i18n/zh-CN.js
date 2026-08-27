@@ -7,6 +7,37 @@ export default {
     settings: '设置',
     nodes: '节点'
   },
+  dashboard: {
+    st_pushed: '辅种成功', st_failed: '失败', st_skipped: '跳过',
+    st_netNew: '新匹配', st_netTotal: '节点总数',
+    opTitle: '辅种操作', lastRun: '上次运行', runNow: '立即辅种', runBtn: '执行',
+    recentTitle: '最近结果',
+    fAll: '全部', f_pushed: '成功', f_failed: '失败', f_skipped: '跳过',
+    kwPlaceholder: '按标题过滤（当前页）', emptyFiltered: '没有匹配的结果',
+    trendTitle: '近 14 天走势',
+    colTitle: '标题', colSize: '大小', colStatus: '状态', colTime: '时间', colInfo: '信息',
+    runQueued: '已触发新一轮辅种'
+  },
+  settings: {
+    schedTitle: '调度与存储', interval: '辅种间隔(分钟)', intervalPh: '默认 360',
+    dataRoot: '数据目录', dataRootPh: '留空使用下载器默认',
+    netTitle: '网络', netEnable: '启用去中心化匹配', bootstrap: '引导节点（只读）',
+    bootstrapEmpty: '（未配置）', save: '保存设置', saved: '设置已保存'
+  },
+  wizard: {
+    stepDownloader: '下载器', stepSite: '站点', stepSched: '调度',
+    dlTitle: '连接下载器', dlType: '类型', dlUrl: '地址', dlUser: '用户名', dlPass: '密码',
+    dlPassPh: '留空表示无密码',
+    dlTest: '测试连接', testBtn: '测试', next: '下一步', prev: '上一步',
+    siteTitle: '绑定站点', siteName: '站点名', siteNamePh: '如 mysite', siteUrl: '地址',
+    cookie: 'Cookie', cookiePh: '粘贴站点 Cookie（可留空）',
+    searchPath: '搜索路径', downloadPath: '下载路径', siteTest: '测试站点',
+    schedTitle: '调度设置', finish: '完成',
+    okDownloader: n => `连接成功，检测到 ${n} 个种子`,
+    okSite: n => `站点可用，检索到 ${n} 条结果`,
+    dlFail: '连接失败', siteFail: '站点不可用',
+    done: '配置已保存'
+  },
   torrents: {
     updated: '更新于',
     empty: '未获取到种子',

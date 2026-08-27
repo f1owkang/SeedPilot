@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { showToast } from 'vant'
 import { request } from '../api.js'
+import { t } from '../i18n/index.js'
 
 const interval = ref(30)
 const dataRoot = ref('')
@@ -32,7 +33,7 @@ async function save() {
         network_enabled: networkEnabled.value
       }
     })
-    showToast('设置已保存')
+    showToast(t('settings.saved'))
   } catch (e) {
     showToast(e.message)
   } finally {
@@ -43,25 +44,25 @@ async function save() {
 
 <template>
   <div class="settings">
-    <van-cell-group inset title="调度与存储">
+    <van-cell-group inset :title="t('settings.schedTitle')">
       <van-field
         v-model="interval"
         type="number"
-        label="辅种间隔(分钟)"
-        placeholder="默认 360"
+        :label="t('settings.interval')"
+        :placeholder="t('settings.intervalPh')"
       />
-      <van-field v-model="dataRoot" label="数据目录" placeholder="留空使用下载器默认" />
+      <van-field v-model="dataRoot" :label="t('settings.dataRoot')" :placeholder="t('settings.dataRootPh')" />
     </van-cell-group>
 
-    <van-cell-group inset title="网络">
-      <van-cell title="启用去中心化匹配" center>
+    <van-cell-group inset :title="t('settings.netTitle')">
+      <van-cell :title="t('settings.netEnable')" center>
         <template #default>
           <van-switch v-model="networkEnabled" size="24px" />
         </template>
       </van-cell>
-      <van-cell title="引导节点（只读）">
+      <van-cell :title="t('settings.bootstrap')">
         <template #label>
-          <pre class="bootstrap">{{ bootstrap || '（未配置）' }}</pre>
+          <pre class="bootstrap">{{ bootstrap || t('settings.bootstrapEmpty') }}</pre>
         </template>
       </van-cell>
     </van-cell-group>
@@ -69,7 +70,7 @@ async function save() {
     <van-cell-group inset>
       <van-cell>
         <template #default>
-          <van-button type="primary" block :loading="saving" @click="save">保存设置</van-button>
+          <van-button type="primary" block :loading="saving" @click="save">{{ t('settings.save') }}</van-button>
         </template>
       </van-cell>
     </van-cell-group>
@@ -84,7 +85,7 @@ async function save() {
 .bootstrap {
   margin: 4px 0 0;
   font-size: 12px;
-  color: #969799;
+  color: var(--sp-text-sub);
   white-space: pre-wrap;
   word-break: break-all;
 }
