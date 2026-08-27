@@ -43,7 +43,7 @@ async function save() {
 </script>
 
 <template>
-  <div class="settings">
+  <div>
     <van-cell-group inset :title="t('settings.schedTitle')">
       <van-field
         v-model="interval"
@@ -78,10 +78,6 @@ async function save() {
 </template>
 
 <style scoped>
-.settings {
-  max-width: 560px;
-  margin: 0 auto;
-}
 .bootstrap {
   margin: 4px 0 0;
   font-size: 12px;

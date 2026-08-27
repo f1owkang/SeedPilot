@@ -69,7 +69,7 @@ async function complete() {
 </script>
 
 <template>
-  <div class="wizard">
+  <div>
     <van-steps :active="step - 1" class="steps">
       <van-step>{{ t('wizard.stepDownloader') }}</van-step>
       <van-step>{{ t('wizard.stepSite') }}</van-step>
@@ -133,10 +133,6 @@ async function complete() {
 </template>
 
 <style scoped>
-.wizard {
-  max-width: 560px;
-  margin: 0 auto;
-}
 .steps {
   margin-bottom: 16px;
 }
